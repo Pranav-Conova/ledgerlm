@@ -1,0 +1,14 @@
+# secrets
+.env
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# data and model files (large; stored on Hugging Face instead)
+data/raw/
+data/synthetic/
+*.safetensors
+*.gguf
+outputs/

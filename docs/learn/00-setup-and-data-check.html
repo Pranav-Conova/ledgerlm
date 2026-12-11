@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 0 · Setup &amp; Data Reality Check</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #6b6a66; --line: #e4e1da;
+    --card: #ffffff; --accent: #2f5d8a; --accent-soft: #e8eff6;
+    --good: #2e7d4f; --good-soft: #e7f3ec; --warn: #a35a00; --warn-soft: #fbf0e1;
+    --bad: #b3261e; --bad-soft: #fbe9e7; --code: #f3f1ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --fg: #e9e7e2; --muted: #9b998f; --line: #2e2d2a;
+      --card: #1e1e1c; --accent: #8db7e0; --accent-soft: #1f2a35;
+      --good: #7cc79a; --good-soft: #1b2a21; --warn: #e0a35a; --warn-soft: #2c2318;
+      --bad: #ef8a80; --bad-soft: #2e1c1a; --code: #242422;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.65 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.45rem; margin: 56px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p, li { max-width: 72ch; }
+  .lede { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+  a { color: var(--accent); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .9em;
+    font-family: "Cascadia Code", Consolas, Menlo, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto;
+    font: 13.5px/1.5 "Cascadia Code", Consolas, Menlo, monospace; border: 1px solid var(--line); }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 18px 0; }
+  .note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 18px 0; }
+  .good { border-left-color: var(--good); background: var(--good-soft); }
+  .warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .bad  { border-left-color: var(--bad);  background: var(--bad-soft); }
+  .note strong:first-child { display: block; margin-bottom: 4px; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: .95rem; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .toc { columns: 2; gap: 32px; padding-left: 18px; }
+  .toc li { margin: 2px 0; }
+  .phases { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin: 18px 0; }
+  .phase { border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; text-align: center;
+    font-size: .78rem; background: var(--card); line-height: 1.3; }
+  .phase b { display: block; font-size: 1rem; }
+  .phase.now { border: 2px solid var(--accent); background: var(--accent-soft); }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .twocol { grid-template-columns: 1fr; } .phases { grid-template-columns: repeat(3, 1fr); } .toc { columns: 1; } }
+  .label { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .check li { list-style: none; margin-left: -18px; }
+  .check li::before { content: "☐ "; color: var(--accent); }
+  .check li.done::before { content: "☑ "; color: var(--good); }
+  .quiz details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; background: var(--card); }
+  .quiz summary { cursor: pointer; font-weight: 600; }
+  .hl-bad { color: var(--bad); font-weight: 600; }
+  .hl-good { color: var(--good); font-weight: 600; }
+  footer { margin-top: 64px; color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<p class="label">Learning log · Phase 0 of 8</p>
+<h1>Setup &amp; Data Reality Check</h1>
+<p class="lede">Before touching a GPU you need three things: a clean workspace, the right base model, and proof that your data is what it claims to be. The third one already caught a real problem.</p>
+
+<div class="phases" aria-label="Project phases">
+  <div class="phase now"><b>0</b>Setup &amp; data check</div>
+  <div class="phase"><b>1</b>Schema &amp; utils</div>
+  <div class="phase"><b>2</b>Data generator</div>
+  <div class="phase"><b>3</b>Baselines</div>
+  <div class="phase"><b>4</b>QLoRA train</div>
+  <div class="phase"><b>5</b>Serving</div>
+  <div class="phase"><b>6</b>Pipeline</div>
+  <div class="phase"><b>7</b>Deploy</div>
+  <div class="phase"><b>8</b>Release</div>
+</div>
+
+<ol class="toc">
+  <li><a href="#why">Why Phase 0 exists</a></li>
+  <li><a href="#workspace">The workspace</a></li>
+  <li><a href="#venv">Virtual environments</a></li>
+  <li><a href="#hub">Hugging Face Hub</a></li>
+  <li><a href="#model">Choosing the base model</a></li>
+  <li><a href="#vram">VRAM math</a></li>
+  <li><a href="#pdf">What a PDF really is</a></li>
+  <li><a href="#audit">The balance audit</a></li>
+  <li><a href="#finding">Finding: the dataset is broken</a></li>
+  <li><a href="#decimal">Why Decimal, not float</a></li>
+  <li><a href="#secrets">Keys &amp; secrets</a></li>
+  <li><a href="#todo">Your to-do list</a></li>
+  <li><a href="#quiz">Check yourself</a></li>
+  <li><a href="#glossary">Glossary</a></li>
+</ol>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="why">1. Why Phase 0 exists</h2>
+<p>A fine-tuned model can only be as good as the examples it learns from. If the training answers are wrong, the model will learn to be wrong, confidently and consistently. GPU time is limited (about 30 hours a week on Kaggle), so every hour spent training on bad data is wasted.</p>
+<p>Phase 0 answers three questions before anything expensive happens:</p>
+<ol>
+  <li><b>Can I work reproducibly?</b> Same code, same library versions, same results tomorrow.</li>
+  <li><b>Which model am I allowed to use, and which one fits?</b> Licence and memory both decide this.</li>
+  <li><b>Is my data trustworthy?</b> Check, don't assume.</li>
+</ol>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="workspace">2. The workspace</h2>
+<p>Each folder maps to one phase, so you always know where a file belongs:</p>
+<pre><code>fine-tuning/
+├── bank_statement_..._blueprint.md   the original plan
+├── requirements.txt                  libraries for your PC
+├── .env.example                      template for API keys (.env holds the real ones)
+├── .gitignore                        what git must never track
+├── scripts/                          one-off tools (inspect, audit)
+├── data/
+│   ├── raw/                          downloaded datasets (untouched)
+│   └── synthetic/                    what our generator produces (Phase 2)
+├── gen/       Phase 2  synthetic statement generator
+├── eval/      Phase 3  benchmark harness
+├── train/     Phase 4  Kaggle training notebook
+├── pipeline/  Phase 6  FastAPI orchestrator + balance audit
+├── deploy/    Phase 7
+└── docs/learn/                       these learning pages</code></pre>
+
+<div class="note"><strong>Rule: raw data is read-only.</strong>
+Never edit files in <code>data/raw/</code>. If something needs cleaning, write a script that reads raw and writes somewhere else. Then you can always rerun from the original and see exactly what you changed.</div>
+
+<div class="note warn"><strong>OneDrive warning</strong>
+This project lives inside <code>OneDrive\Desktop</code>. OneDrive will try to sync <code>.venv</code> (thousands of small files) and every generated PDF. Either move the project to something like <code>C:\dev\fine-tuning</code>, or exclude those folders from sync. It also uses your 35 GB of free disk twice over if files are kept both online and offline.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="venv">3. Virtual environments</h2>
+<p>Python installs libraries globally by default. Project A wants <code>pydantic 1.x</code> and project B wants <code>pydantic 2.x</code>, and now one of them breaks. A <b>virtual environment</b> (<code>.venv</code>) is a private copy of the Python interpreter with its own library folder, used only by this project.</p>
+<pre><code># created once
+python -m venv .venv
+
+# install into it (note: the .venv python, not the global one)
+.venv/Scripts/python -m pip install -r requirements.txt
+
+# run things with it
+.venv/Scripts/python scripts/inspect_sample.py data/raw/agami_sample/type1_00001</code></pre>
+<p>Installed so far: <code>PyMuPDF 2.2</code> (PDF text extraction), <code>pydantic 2.14</code> (schemas), <code>huggingface_hub 2.7</code> (download/upload models and data), <code>python-dotenv</code> (load API keys from <code>.env</code>).</p>
+<div class="note"><strong>Training libraries are not installed here</strong>
+Unsloth, bitsandbytes and vLLM need an NVIDIA GPU with lots of memory. They will be installed inside the Kaggle notebook in Phase 4. Your PC handles everything that runs on the CPU.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="hub">4. Hugging Face Hub</h2>
+<p>The Hub is "GitHub for models and datasets". Every model or dataset is a <b>git repository</b> with a name of the form <code>owner/name</code>:</p>
+<table>
+  <tr><th>Repo</th><th>Type</th><th>What it holds</th></tr>
+  <tr><td><code>Qwen/Qwen3-4B-Instruct-2507</code></td><td>model</td><td>Weights (<code>*.safetensors</code>), config, tokenizer</td></tr>
+  <tr><td><code>unsloth/Qwen3-4B-Instruct-2507-bnb-4bit</code></td><td>model</td><td>The same model, already compressed to 4-bit by Unsloth, so it downloads and loads faster</td></tr>
+  <tr><td><code>AgamiAI/Indian-Bank-Statements</code></td><td>dataset</td><td>PDF + JSON pairs</td></tr>
+  <tr><td><code>you/bank-ledger-lora</code></td><td>model (yours)</td><td>Your adapter after Phase 4, kept private</td></tr>
+</table>
+
+<h3>Large files</h3>
+<p>Git is bad at big binary files. The Hub stores them separately (Git LFS, and now "Xet" storage). That's why the API listing for a PDF showed an <code>lfs</code> and an <code>xetHash</code> field. You never deal with this directly: <code>huggingface_hub</code> or a plain URL download handles it.</p>
+
+<h3>Gated datasets</h3>
+<p><code>mitulshah/transaction-categorization</code> is <b>gated</b>. Downloading it without logging in returned <code>"Access ... is restricted. You must have access to it and be authenticated"</code>. Gating means: log in on the website, click "agree" on the dataset page, then use an access token in code.</p>
+
+<h3>Access tokens</h3>
+<p>A token is a password for scripts. Make two kinds at <code>huggingface.co/settings/tokens</code>:</p>
+<ul>
+  <li><b>Read</b>: download gated datasets/models. Fine for your PC.</li>
+  <li><b>Write</b>: upload your trained adapter from Kaggle. Store it as a <i>Kaggle Secret</i>, never in the notebook text.</li>
+</ul>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="model">5. Choosing the base model</h2>
+<p>We fine-tune an existing <b>instruct</b> model (one already trained to follow instructions and chat), rather than a raw "base" model. It already knows language, numbers and JSON; we only teach it our task.</p>
+
+<p>Licences, checked on the Hub today:</p>
+<table>
+  <tr><th>Model</th><th>Licence</th><th>Fits Kaggle T4?</th><th>Verdict</th></tr>
+  <tr><td><code>Qwen2.5-3B-Instruct</code></td><td class="hl-bad">other (Qwen Research, no commercial use)</td><td>Yes</td><td>Avoid. You can't sell or deploy it commercially.</td></tr>
+  <tr><td><code>Qwen2.5-7B-Instruct</code></td><td class="hl-good">apache-2.0</td><td>Yes, but slow</td><td>Stretch goal</td></tr>
+  <tr><td><code>Qwen3-4B-Instruct-2507</code></td><td class="hl-good">apache-2.0</td><td>Yes, comfortably</td><td><b>Primary choice</b></td></tr>
+</table>
+
+<div class="note good"><strong>Decision: Qwen3-4B-Instruct-2507 first, 7B later if time allows.</strong>
+It's newer than Qwen2.5, the licence allows commercial use, Unsloth publishes a ready 4-bit copy, and it trains in a single Kaggle session. "2507" is the release date (July 2025). This "Instruct" variant answers directly without a long hidden "thinking" section. That matters, because thinking tokens would slow down every chunk.</div>
+
+<div class="note warn"><strong>Why licences matter even for a learning project</strong>
+This project is meant to become a portfolio piece and maybe a product. A licence attaches to the weights, and your fine-tuned adapter inherits the base model's restrictions. Choosing wrong now means retraining later.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="vram">6. VRAM math: will it fit?</h2>
+<p>A GPU must hold the model weights plus the working memory for training. Here is the back-of-envelope math:</p>
+<table>
+  <tr><th>Precision</th><th class="num">Bytes per parameter</th><th class="num">4B model</th><th class="num">7.6B model</th></tr>
+  <tr><td>fp32 (full)</td><td class="num">4</td><td class="num">16 GB</td><td class="num">30 GB</td></tr>
+  <tr><td>fp16 / bf16</td><td class="num">2</td><td class="num">8 GB</td><td class="num">15 GB</td></tr>
+  <tr><td><b>4-bit (NF4)</b></td><td class="num">~0.5</td><td class="num"><b>~2–2.5 GB</b></td><td class="num"><b>~5 GB</b></td></tr>
+</table>
+<p>On top of the frozen weights, QLoRA training needs:</p>
+<ul>
+  <li><b>LoRA adapter + optimizer state</b>: tens of millions of parameters, a few hundred MB. Small.</li>
+  <li><b>Activations</b>: intermediate values kept for the backward pass. These grow with sequence length × batch size. At 4096 tokens this is the big, variable cost, and Unsloth's "gradient checkpointing" trades a little speed to shrink it.</li>
+</ul>
+<div class="twocol">
+  <div class="card"><div class="label">Your GTX 1650</div><b>4 GB</b>: the 4-bit 4B weights alone take ~2.5 GB, leaving no room for activations at 4096 tokens. <span class="hl-bad">Can't train.</span> It can still <i>run</i> a small GGUF model for testing.</div>
+  <div class="card"><div class="label">Kaggle T4</div><b>16 GB</b>: ~2.5 GB of weights plus activations fits with room to spare. <span class="hl-good">Trains 4B comfortably</span>, and 7B with a small batch.</div>
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="pdf">7. What a PDF really is</h2>
+<p>A PDF is not a table and not a document of paragraphs. It is a list of drawing commands: <i>"put the string 'Rs. 6,086.63' at x=412, y=318 in font Helvetica 9pt"</i>. There are no rows, columns or cells. Any "table" is something a human sees because strings line up visually.</p>
+<p>When PyMuPDF extracts text, it walks those strings in roughly reading order. Here is the real output from <code>type1_00001.pdf</code>, page 1:</p>
+
+<div class="twocol">
+<div>
+<div class="label">Roughly what a human sees (illustration)</div>
+<pre><code>Txn Date   Value Date  Cheque  Description                   Branch  Debit        Credit       Balance
+01-01-2024 01 Jan 2024         NEFT Cr-210968206613-ICIC0SF  5749                 Rs. 6,086.63 Rs. 65,218.35
+11:30:55                       0002-CLOTHING INDUSTRIES LTD--
+02-01-2024 02 Jan 2024  567302 Chq Paid-MICR Inward Clear... 3421    Rs. 23,702.04             ...</code></pre>
+</div>
+<div>
+<div class="label">What PyMuPDF gives (the model's input)</div>
+<pre><code>44| 01-01-2024
+45| 11:30:55
+46| 01 Jan 2024
+47| NEFT Cr-210968206613-ICIC0SF0002-CLOTHING
+48| INDUSTRIES LTD--
+49| 5749
+50| Rs. 6,086.63
+51| Rs. 65,218.35
+52| 02-01-2024
+53| 12:44:20
+54| 02 Jan 2024
+55| 567302
+56| Chq Paid-MICR Inward Clearing-KAUSHIK SAHA-HDFC
+57| BANK LTD.
+58| 3421
+59| Rs. 23,702.04</code></pre>
+</div>
+</div>
+
+<p>Look at what's been lost:</p>
+<ul>
+  <li><b>Columns are gone.</b> Line 50 says <code>Rs. 6,086.63</code>. Is that a debit or a credit? Nothing in the text says so. The only clue is that the description contains <code>NEFT Cr</code>, and that the balance went <i>up</i>.</li>
+  <li><b>Empty cells vanish.</b> Row 1 has no cheque number, so that line simply doesn't exist. Row 2 has one (<code>567302</code>). The number of lines per row changes from row to row.</li>
+  <li><b>Wrapped text splits.</b> One narration became two lines (47–48, 56–57).</li>
+  <li><b>Header noise.</b> Lines 0–43 are address, IFSC code and column titles, not transactions.</li>
+</ul>
+<div class="note"><strong>This is exactly why we fine-tune.</strong>
+Turning this flat stream back into structured rows takes "reading" skill: using the description, the balance movement and the layout's habits all at once. Simple rules (regex) break on every new bank layout. A model trained on thousands of <i>(this dirty text → correct JSON)</i> pairs learns the skill instead.</div>
+
+<p>Type 2 statements look different again: one amount column plus a <code>DR</code>/<code>CR</code> marker, and Western comma grouping (<code>1,279,072.17</code>) instead of Indian lakh grouping (<code>12,79,072.17</code>):</p>
+<pre><code>49| RTGS-ICICR510742914335-Lakshmi Naidu
+50| DR
+51| 475,617.41
+52| 803,454.76</code></pre>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="audit">8. The balance audit</h2>
+<p>Every bank statement obeys one accounting rule. For each row <i>i</i>:</p>
+<pre><code>balance[i] = balance[i-1] − debit[i] + credit[i]        (balance[-1] = opening balance)</code></pre>
+<p>This rule is the backbone of the whole project. It lets us <b>check the model's output without knowing the right answer</b>. If the model misreads one digit, the chain breaks at exactly that row. In Phase 6 this check catches mistakes in production. In Phase 0 we turned it on the dataset itself: <code>scripts/audit_agami.py</code>.</p>
+
+<pre><code>def audit(path):
+    prev = opening_balance
+    for t in transactions:
+        if abs(prev + signed_delta(t) - balance_of(t)) &gt; 0.01:
+            bad += 1
+        prev = balance_of(t)        # keep going from the printed balance</code></pre>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="finding">9. Finding: the dataset's own answers don't add up</h2>
+<p>We audited 40 statements (20 of each type), 6,458 transactions in total:</p>
+<table>
+  <tr><th>Metric</th><th class="num">Result</th></tr>
+  <tr><td>Statements where every row reconciles</td><td class="num hl-bad">0 / 40</td></tr>
+  <tr><td>Rows where the balance chain breaks</td><td class="num hl-bad">747 / 6,458 (11.6%)</td></tr>
+  <tr><td>Statements whose final balance matches the closing balance</td><td class="num hl-good">40 / 40</td></tr>
+</table>
+
+<p>A real example from <code>type1_00001.json</code>:</p>
+<table>
+  <tr><th>Row</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Printed balance</th><th class="num">Should be</th></tr>
+  <tr><td>18</td><td>Cash Withdrawal</td><td class="num">742.40</td><td class="num"></td><td class="num">29,948.69</td><td class="num">29,948.69 ✓</td></tr>
+  <tr><td>19</td><td>NEFT Dr … UTILITY PAYMENT</td><td class="num">1,347.60</td><td class="num"></td><td class="num hl-bad">20,386.59</td><td class="num">28,601.09</td></tr>
+  <tr><td>20</td><td>NEFT Cr … COMMERCIAL PROPER…</td><td class="num"></td><td class="num">3,103.69</td><td class="num hl-bad">33,052.38</td><td class="num">23,490.28</td></tr>
+</table>
+<p>Row 20's balance equals <code>29,948.69 + 3,103.69</code>. It was computed from row 18, as if row 19 never happened. The data generator has a bug. And the PDF prints the same wrong numbers (we searched its text: <code>20,386.59</code> is present, <code>28,601.09</code> is not).</p>
+
+<div class="note bad"><strong>What this means</strong>
+If we trained on these pairs, the model would still learn to <i>copy</i> numbers correctly (the PDF and JSON agree). But we could never use the balance audit to measure it, because 11.6% of "correct" rows already fail. Our most important quality check would be useless on this data.</div>
+
+<div class="note good"><strong>Updated data plan</strong>
+<ul style="margin:6px 0 0">
+  <li><b>Use AgamiAI for</b> realistic Indian narration strings (NEFT/RTGS/UPI/cheque formats, names, IFSC codes) and as layout inspiration.</li>
+  <li><b>Don't use AgamiAI as training ground truth.</b> Our own Phase 2 generator computes balances correctly, by construction.</li>
+  <li><b>Lesson for life:</b> audit every dataset before training on it. "Verified JSON" in a dataset card is a claim, not a fact.</li>
+</ul></div>
+
+<p>One more observation: AgamiAI statements have about 160 rows over 6 pages. At 25 rows per chunk, that's about 7 chunks per statement, consistent with the blueprint's chunking plan.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="decimal">10. Why Decimal, not float</h2>
+<p>Computers store normal decimals (<code>float</code>) in binary, and most decimal fractions can't be written exactly in binary. That gives you this:</p>
+<pre><code>&gt;&gt;&gt; 0.1 + 0.2
+0.30000000000000004
+&gt;&gt;&gt; from decimal import Decimal
+&gt;&gt;&gt; Decimal("0.1") + Decimal("0.2")
+Decimal('0.3')</code></pre>
+<p>Over 160 additions, float errors pile up, and a check with a 0.01 tolerance could start failing on correct data. Money code uses <code>Decimal</code>, built from the <i>string</i> form (<code>Decimal(str(x))</code>), never <code>Decimal(x)</code> straight from a float, which keeps the binary error.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="secrets">11. Keys &amp; secrets</h2>
+<p>Three services need API keys. Each key is a password: anyone holding it can spend your quota.</p>
+<table>
+  <tr><th>Key</th><th>Used in</th><th>Where to get it</th></tr>
+  <tr><td><code>HF_TOKEN</code></td><td>PC (read), Kaggle (write)</td><td>huggingface.co → Settings → Access Tokens</td></tr>
+  <tr><td><code>GEMINI_API_KEY</code></td><td>Phase 3 frontier baseline</td><td>Google AI Studio → Get API key</td></tr>
+  <tr><td><code>NVIDIA_API_KEY</code></td><td>Phase 3 base-model baselines</td><td>build.nvidia.com → sign in → API key</td></tr>
+</table>
+<p>How they're kept safe:</p>
+<ul>
+  <li><code>.env.example</code> is committed and has <b>empty</b> values, so anyone can see which keys exist.</li>
+  <li><code>.env</code> holds the real values and is listed in <code>.gitignore</code>, so git never tracks it.</li>
+  <li>On Kaggle, use <b>Add-ons → Secrets</b>. Never paste a key into a notebook cell; published notebooks are public.</li>
+</ul>
+<div class="note warn"><strong>Free tiers and data</strong>
+Free API tiers (Gemini especially) may use what you send to improve their products. That is fine for our <i>synthetic</i> statements. Never send a real person's bank statement to a free tier. That's the privacy problem this whole project exists to solve.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="todo">12. Phase 0 checklist</h2>
+<ul class="check">
+  <li class="done">Verify the three Hugging Face datasets exist and read their licences</li>
+  <li class="done">Check base-model licences and choose <code>Qwen3-4B-Instruct-2507</code></li>
+  <li class="done">Create the folder structure, <code>.venv</code>, <code>requirements.txt</code>, <code>.gitignore</code>, <code>.env.example</code></li>
+  <li class="done">Download sample statements; inspect PyMuPDF output</li>
+  <li class="done">Audit dataset balances (finding: 11.6% broken rows)</li>
+  <li><b>You:</b> create a Hugging Face account and a <i>read</i> token</li>
+  <li><b>You:</b> open the <code>mitulshah/transaction-categorization</code> page and accept its terms</li>
+  <li><b>You:</b> create a Kaggle account and verify your phone (needed for GPU + internet)</li>
+  <li><b>You:</b> get a Gemini API key and an NVIDIA API key</li>
+  <li><b>You:</b> copy <code>.env.example</code> to <code>.env</code> and fill it in</li>
+  <li><b>You (optional):</b> move the project out of OneDrive</li>
+</ul>
+<p>Exit criterion: all boxes ticked. Then Phase 1 builds the schema and the parsers that turn <code>Rs. 1,45,230.50</code> into <code>145230.50</code>.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="quiz">13. Check yourself</h2>
+<div class="quiz">
+  <details><summary>Q1. Why can't we just train on AgamiAI's JSON as the answers?</summary>
+  <p>11.6% of its rows break the balance rule, so the audit, our main quality check, can't tell model errors from dataset errors. We generate our own data with correct balances instead.</p></details>
+  <details><summary>Q2. In PyMuPDF output, how does the model know whether "Rs. 6,086.63" is a debit or a credit?</summary>
+  <p>Not from the text position, since columns are lost. It infers it from clues: the narration (<code>NEFT Cr</code>), whether the next balance went up or down, and the layout's habits. Learning these clues is what fine-tuning teaches.</p></details>
+  <details><summary>Q3. Why not fine-tune Qwen2.5-3B? It's smaller.</summary>
+  <p>Its licence (Qwen Research) forbids commercial use, and your adapter inherits that. Qwen3-4B is Apache-2.0 and still fits a T4.</p></details>
+  <details><summary>Q4. Your GTX 1650 has 4 GB. A 4B model in 4-bit is ~2.5 GB. Why can't it train?</summary>
+  <p>Training also needs activation memory for the backward pass, which grows with sequence length (4096 tokens). That doesn't fit in the remaining ~1.5 GB.</p></details>
+  <details><summary>Q5. What's wrong with <code>Decimal(0.1)</code>?</summary>
+  <p>It converts the already-imprecise binary float, giving <code>0.1000000000000000055511151231257827…</code>. Use <code>Decimal("0.1")</code> or <code>Decimal(str(x))</code>.</p></details>
+</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="glossary">14. Glossary</h2>
+<table>
+  <tr><td><b>Base / Instruct model</b></td><td>Base: trained only to predict the next word. Instruct: also trained to follow instructions. We fine-tune an instruct model.</td></tr>
+  <tr><td><b>Fine-tuning</b></td><td>Continuing training on your own examples to teach a specific skill.</td></tr>
+  <tr><td><b>LoRA / QLoRA</b></td><td>Train small add-on matrices instead of the whole model. "Q" = the frozen base is stored in 4-bit to save memory.</td></tr>
+  <tr><td><b>VRAM</b></td><td>The GPU's own memory. The hard limit on what you can train.</td></tr>
+  <tr><td><b>NF4</b></td><td>"Normal Float 4": a 4-bit number format designed for neural-network weights.</td></tr>
+  <tr><td><b>Activations</b></td><td>Intermediate values computed in the forward pass and kept for the backward pass.</td></tr>
+  <tr><td><b>Ground truth</b></td><td>The known-correct answer a model is trained and scored against.</td></tr>
+  <tr><td><b>Gated dataset</b></td><td>A Hub dataset you must accept terms for before downloading.</td></tr>
+  <tr><td><b>Token (auth)</b></td><td>A password for scripts. Not the same as a text "token" (a word-piece the model reads).</td></tr>
+  <tr><td><b>Lakh format</b></td><td>Indian digit grouping: <code>1,45,230.50</code> = 145,230.50.</td></tr>
+  <tr><td><b>Running balance</b></td><td>Account balance after each transaction. The thing our audit checks.</td></tr>
+</table>
+
+<footer>
+  Files from this phase: <code>scripts/inspect_sample.py</code>, <code>scripts/audit_agami.py</code>, <code>requirements.txt</code>, <code>.gitignore</code>, <code>.env.example</code>.<br>
+  Reproduce the audit: <code>.venv/Scripts/python -I scripts/audit_agami.py data/raw/agami_audit</code>
+</footer>
+
+</main>
+</body>
+</html>

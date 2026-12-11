@@ -1,0 +1,5 @@
+# Phase 0 (local PC). Training deps (unsloth etc.) live in the Kaggle notebook, not here.
+pymupdf
+pydantic
+huggingface_hub
+python-dotenv
