@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 · Schema, Parsers &amp; the Audit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<p class="label">Learning log · Phase 1 of 8 · <a href="index.html">all phases</a></p>
+<h1>Schema, Parsers &amp; the Audit</h1>
+<p class="lede">Before generating data or training anything, we write down exactly what a correct answer looks like, and build the tools that check it. Everything later in the project depends on these three files.</p>
+
+<div class="phases" aria-label="Project phases">
+  <div class="phase"><b>0</b>Setup &amp; data check</div>
+  <div class="phase now"><b>1</b>Schema &amp; utils</div>
+  <div class="phase"><b>2</b>Data generator</div>
+  <div class="phase"><b>3</b>Baselines</div>
+  <div class="phase"><b>4</b>QLoRA train</div>
+  <div class="phase"><b>5</b>Serving</div>
+  <div class="phase"><b>6</b>Pipeline</div>
+  <div class="phase"><b>7</b>Deploy</div>
+  <div class="phase"><b>8</b>Release</div>
+</div>
+
+<ol class="toc">
+  <li><a href="#map">Where these files are used</a></li>
+  <li><a href="#contract">The schema is a contract</a></li>
+  <li><a href="#grammar">From schema to grammar</a></li>
+  <li><a href="#order">Field order = thinking order</a></li>
+  <li><a href="#budget">Token budget</a></li>
+  <li><a href="#float">Why floats in the schema?</a></li>
+  <li><a href="#amounts">Parsing amounts</a></li>
+  <li><a href="#dates">Parsing dates</a></li>
+  <li><a href="#audit">The audit engine</a></li>
+  <li><a href="#tests">Tests: why and how</a></li>
+  <li><a href="#quiz">Check yourself</a></li>
+</ol>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="map">1. Where these files are used</h2>
+<p>Phase 1 built a small Python package called <code>ledgerlm/</code> with three modules. Each one is reused in several later phases:</p>
+<table>
+  <tr><th>Module</th><th>What it does</th><th>Used in</th></tr>
+  <tr><td><code>schema.py</code></td><td>Defines one correct output row</td><td>Phase 2 (training targets), 3 (scoring), 5 (grammar), 6 (validation)</td></tr>
+  <tr><td><code>parsing.py</code></td><td>Turns <code>"Rs. 1,45,230.50"</code> into <code>145230.50</code></td><td>Phase 2 (round-trip checks), 3 (normalising answers), 6 (fallback)</td></tr>
+  <tr><td><code>audit.py</code></td><td>Checks the running-balance chain</td><td>Phase 2 (data check), 3 (metric), 6 (catch model mistakes)</td></tr>
+</table>
+<pre><code>                       ┌──────────────┐
+  Phase 2 generator ──►│  schema.py   │◄── Phase 5 grammar (XGrammar)
+                       └──────┬───────┘
+                              │ TransactionRow objects
+                              ▼
+  Phase 3 eval ──────► ┌──────────────┐ ◄── Phase 6 pipeline
+                       │  audit.py    │
+                       └──────────────┘
+                     uses parsing.py for messy strings</code></pre>
+<div class="note"><strong>Why write it first?</strong>
+If the training data, the scorer and the production pipeline each had their own idea of what a "correct row" is, the benchmark numbers would be meaningless. One definition, imported everywhere, prevents that.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="contract">2. The schema is a contract</h2>
+<p><b>Pydantic</b> lets you describe data as a Python class, then checks any incoming data against it. Here is one field from <code>ledgerlm/schema.py</code>:</p>
+<pre><code>class TransactionRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    payment_mode: Literal["UPI", "NEFT", "RTGS", ... , "OTHER"]
+    debit:  float = Field(0.0, ge=0.0)
+    credit: float = Field(0.0, ge=0.0)
+    running_balance: float
+    ...</code></pre>
+<p>Each line is a rule:</p>
+<table>
+  <tr><th>Rule</th><th>Meaning</th><th>Rejects</th></tr>
+  <tr><td><code>pattern=...</code></td><td>Date must be ISO <code>YYYY-MM-DD</code></td><td><code>"01/01/2024"</code></td></tr>
+  <tr><td><code>Literal[...]</code></td><td>Value must be one from the list (an "enum")</td><td><code>"PAYTM"</code></td></tr>
+  <tr><td><code>ge=0.0</code></td><td>Greater than or equal to 0. Direction is shown by the column, not the sign.</td><td><code>-450.0</code></td></tr>
+  <tr><td><code>extra="forbid"</code></td><td>No keys beyond the ones listed</td><td><code>{"surprise_field": 1}</code></td></tr>
+  <tr><td><code>real_calendar_date</code> validator</td><td>The date must exist on a calendar. The pattern only checks shape, so <code>2024-02-31</code> would pass it.</td><td><code>2024-02-31</code>, <code>2023-02-29</code></td></tr>
+  <tr><td><code>one_side_only</code> validator</td><td>A row can't be both debit and credit</td><td><code>debit=10, credit=10</code></td></tr>
+</table>
+<p>The categories are fixed in a <code>Literal</code> too. That's what makes "Field-level F1" possible in Phase 3: you can only score categories if the model must choose from a fixed list.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="grammar">3. From schema to grammar</h2>
+<p>Pydantic can export the class as a <b>JSON Schema</b>, a standard, language-neutral description. This is what our code produced:</p>
+<pre><code>"date":   { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+"payment_mode": { "type": "string", "enum": ["UPI", "NEFT", ..., "OTHER"] },
+"debit":  { "type": "number", "minimum": 0.0, "default": 0.0 },
+"reference_id": { "anyOf": [ {"type": "string"}, {"type": "null"} ] },
+... "additionalProperties": false</code></pre>
+<p>In Phase 5, <b>XGrammar</b> converts this schema into a grammar and applies it <i>while the model writes</i>. A language model produces text one token at a time. At every step it scores all ~150,000 possible next tokens. Constrained decoding sets the score of every token that would break the grammar to minus infinity, so it can never be chosen.</p>
+<pre><code>Model has written so far:   {"transactions": [{"date": "2024-01-0
+Allowed next tokens:        any digit 0-9           ← pattern demands a digit
+Blocked:                    "Jan", "/", "}", "Sure! Here", ...</code></pre>
+<div class="note warn"><strong>What the grammar cannot check</strong>
+A grammar checks <i>shape</i>, one token at a time. It can't check rules that relate two fields, like "not both debit and credit" (the <code>one_side_only</code> validator), or whether February 31st exists (<code>real_calendar_date</code>), or "balance = previous − debit + credit". Those run <i>after</i> generation, in Pydantic and in the audit. Two layers: the grammar guarantees the output parses, then the checks decide whether it's correct.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="order">4. Field order = thinking order</h2>
+<p>The model writes the JSON left to right, and every token it writes becomes input for the next one. So the order of fields in the schema is the order the model "thinks" in:</p>
+<pre><code>date → raw_narration → clean_merchant → payment_mode → reference_id
+     → debit → credit → running_balance → category → tax_deductible_flag</code></pre>
+<ul>
+  <li><code>raw_narration</code> comes <b>before</b> <code>payment_mode</code> and <code>category</code>. The model first copies <code>"UPI/DR/4421/SWIGGY"</code> out, then decides "UPI" and "Food_Dining" while that text sits right in front of it.</li>
+  <li><code>debit</code> and <code>credit</code> come <b>before</b> <code>running_balance</code>. The balance is copied from the PDF, not computed, but having the amount just written helps the model pick the right number from the flattened text.</li>
+</ul>
+<p>If <code>category</code> came first, the model would have to choose it before writing out the narration. That's a small but real accuracy loss, and it's a design choice most people never notice.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="budget">5. Token budget: will 25 rows fit?</h2>
+<p>The model's context window holds the input <i>and</i> the output together. Training uses 4096 tokens. Rough estimate per chunk (we'll measure exactly with the real tokenizer in Phase 2):</p>
+<table>
+  <tr><th>Part</th><th class="num">Tokens per row</th><th class="num">× 25 rows</th></tr>
+  <tr><td>Input: extracted PDF text (~8 lines per row)</td><td class="num">~35–50</td><td class="num">~900–1,250</td></tr>
+  <tr><td>Output: JSON with 10 keys + values</td><td class="num">~90–120</td><td class="num">~2,250–3,000</td></tr>
+  <tr><td>Instruction prompt</td><td class="num"></td><td class="num">~100</td></tr>
+  <tr><td><b>Total</b></td><td class="num"></td><td class="num"><b>~3,250–4,350</b></td></tr>
+</table>
+<div class="note warn"><strong>Tight</strong>
+The output JSON is bigger than the input, because key names like <code>"tax_deductible_flag"</code> repeat on every row. If Phase 2 measurements go over 4096, we have three options: smaller chunks (e.g. 15 rows), shorter key names in the training target (mapped back after), or a longer training context, which costs more VRAM. This is why measuring tokens is part of Phase 2.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="float">6. Why floats in the schema, if floats are bad for money?</h2>
+<p>Phase 0 showed <code>0.1 + 0.2 = 0.30000000000000004</code>. So why is <code>debit</code> a <code>float</code>?</p>
+<ul>
+  <li>JSON has a single "number" type. The grammar needs <code>"type": "number"</code>, and Pydantic's <code>Decimal</code> type exports as "number <i>or</i> string", which would let the model write <code>"debit": "450.00"</code> with quotes.</li>
+  <li>Storing <code>450.25</code> in a float is harmless. The danger is <b>adding</b> many floats.</li>
+</ul>
+<p>The rule: <b>floats for transport, Decimal for arithmetic</b>. <code>audit.py</code> converts each value with <code>Decimal(str(x))</code> before any maths:</p>
+<pre><code>&gt;&gt;&gt; dec(0.1)                      # our helper
+Decimal('0.1')
+&gt;&gt;&gt; Decimal(0.1)                  # the trap
+Decimal('0.1000000000000000055511151231257827021181583404541015625')</code></pre>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="amounts">7. Parsing amounts</h2>
+<p><code>parse_amount()</code> turns any amount string into a <b>signed</b> Decimal: negative means money out. The steps, in order:</p>
+<pre><code>"Rs. 1,45,230.50 Dr"
+   │ 1. empty cell?  ("", "-", "nil")      → return None
+   │ 2. parentheses? "(450.00)"            → negative
+   │ 3. trailing Dr / Cr                   → Dr = negative          "Rs. 1,45,230.50"
+   │ 4. leading + / -
+   │ 5. strip currency (Rs., INR, ₹, $)                             "1,45,230.50"
+   │ 6. VALIDATE the comma grouping                                ✓ lakh style
+   │ 7. remove commas → Decimal                                     145230.50
+   ▼
+Decimal('-145230.50')</code></pre>
+
+<h3>Why validate grouping instead of just deleting commas?</h3>
+<p>Deleting every comma would turn garbage into a confident wrong number. <code>"45,67,8"</code> (two columns bleeding together) would become <code>45678</code>. So the parser only accepts three shapes:</p>
+<table>
+  <tr><th>Style</th><th>Regex idea</th><th>Example</th></tr>
+  <tr><td>Plain</td><td>digits</td><td><code>145230.50</code></td></tr>
+  <tr><td>Western</td><td>1–3 digits, then groups of 3</td><td><code>145,230.50</code></td></tr>
+  <tr><td>Indian lakh</td><td>1–2 digits, groups of 2, then a final group of 3</td><td><code>1,45,230.50</code>, <code>12,34,56,789</code></td></tr>
+</table>
+<p>Anything else raises <code>ValueError</code>. In a money pipeline, <b>a loud failure is better than a quiet wrong answer</b>.</p>
+
+<div class="note"><strong>A bug the tests would have caught</strong>
+The first draft checked for a sign with <code>if s[:1] in "+-":</code>. For an empty string, <code>s[:1]</code> is <code>""</code>, and in Python <code>"" in "+-"</code> is <b>True</b>, because the empty string is a substring of every string. The next line, <code>s[0]</code>, would then crash. The fix is <code>if s and s[0] in "+-":</code>. Small things like this are why parsers need tests.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="dates">8. Parsing dates</h2>
+<p><code>parse_date()</code> accepts every format the generator will render, and drops trailing times:</p>
+<table>
+  <tr><th>Input</th><th>Format</th><th>Result</th></tr>
+  <tr><td><code>15-Mar-24</code></td><td><code>%d-%b-%y</code></td><td>2024-03-15</td></tr>
+  <tr><td><code>01 Jan 2024</code></td><td><code>%d %b %Y</code></td><td>2024-01-01</td></tr>
+  <tr><td><code>01-01-2024 11:30:55</code></td><td>time stripped, then <code>%d-%m-%Y</code></td><td>2024-01-01</td></tr>
+  <tr><td><code>01/01/2024 12:12:52 PM</code></td><td>time stripped, then <code>%d/%m/%Y</code></td><td>2024-01-01</td></tr>
+</table>
+
+<h3>The ambiguity problem</h3>
+<p>What date is <code>03/04/2024</code>? In India and the UK it's 3 April. In the US it's 4 March. <b>No parser can tell from the string alone.</b> So <code>dayfirst</code> is an explicit argument, never a guess:</p>
+<pre><code>parse_date("03/04/2024", dayfirst=True)   → 2024-04-03
+parse_date("03/04/2024", dayfirst=False)  → 2024-03-04</code></pre>
+<p>How does the <i>model</i> decide? From context across the whole chunk. If any row in the chunk shows <code>25/04/2024</code>, the format must be day-first, since there's no month 25. Rows in a statement are also in date order. This is the kind of cross-row reasoning fine-tuning teaches, and why we feed 25 rows at once instead of one.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="audit">9. The audit engine</h2>
+<p><code>audit_rows(rows, opening_balance, closing_balance=None)</code> walks the chain and returns an <code>AuditResult</code>:</p>
+<table>
+  <tr><th>Field</th><th>Meaning</th></tr>
+  <tr><td><code>mismatches</code></td><td>List of <code>(index, expected, actual)</code>, plus <code>delta = actual − expected</code></td></tr>
+  <tr><td><code>last_balance</code></td><td>Final balance, passed into the next chunk</td></tr>
+  <tr><td><code>closing_ok</code></td><td>Does the chain end at the statement's closing balance?</td></tr>
+  <tr><td><code>reconciled</code></td><td>True only if no mismatches and the closing balance matches</td></tr>
+</table>
+
+<h3>Design decision 1: continue from the printed balance</h3>
+<p>After checking row <i>i</i>, which balance should row <i>i+1</i> be checked against: the printed one, or the one we computed?</p>
+<div class="twocol">
+  <div class="card"><div class="label">Continue from computed</div>One misread digit on row 5 → rows 5, 6, 7 … 25 all flagged. <span class="hl-bad">One error looks like 21.</span></div>
+  <div class="card"><div class="label">Continue from printed (ours)</div>One misread digit on row 5 → only row 5 flagged. <span class="hl-good">The error is pinpointed.</span></div>
+</div>
+<p>The test <code>test_audit_single_digit_slip_reported_once</code> pins this down: a model reading <code>450</code> as <code>45</code> gets exactly one mismatch, with <code>delta = −405</code>.</p>
+
+<h3>Design decision 2: carry across chunks</h3>
+<pre><code>r1 = audit_rows(chunk1, opening_balance=statement_opening)
+r2 = audit_rows(chunk2, opening_balance=r1.last_balance)
+r3 = audit_rows(chunk3, opening_balance=r2.last_balance, closing_balance=statement_closing)</code></pre>
+<p>Chunks are processed in parallel by the model, but the audit runs afterwards, in order. That way no row escapes the check, including the first row of each chunk.</p>
+
+<h3>Design decision 3: tolerance 0.01</h3>
+<p>Banks round to the paisa/cent. A difference of exactly 0.01 passes and 0.02 fails. Because we use Decimal, the boundary is exact. With floats, <code>900.01 − 900</code> is actually <code>0.009999999999990905</code>, and boundary tests would be unreliable.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="tests">10. Tests: why and how</h2>
+<p>A <b>test</b> is a small function that runs your code on a known input and asserts the expected output. <code>pytest</code> finds every <code>test_*.py</code> file and runs every <code>test_*</code> function in it.</p>
+<pre><code>@pytest.mark.parametrize("text, expected", [
+    ("1,45,230.50", "145230.50"),   # lakh
+    ("450.00 Dr",  "-450.00"),
+    ("(450.00)",   "-450.00"),
+    ...
+])
+def test_parse_amount(text, expected):
+    assert parse_amount(text) == Decimal(expected)</code></pre>
+<p><code>parametrize</code> runs one test function once per input row: 19 amount cases from one function.</p>
+<p>The suite covers four kinds of case:</p>
+<ul>
+  <li><b>Happy path</b>: every format we expect to see.</li>
+  <li><b>Garbage in</b>: <code>"1,2,3"</code>, <code>"abc"</code>, <code>"31/02/2024"</code> must raise, not return something.</li>
+  <li><b>Real data</b>: AgamiAI rows 18–20 from Phase 0 are a test. The audit must flag rows 19 and 20, with expected <code>28601.09</code>.</li>
+  <li><b>Boundaries</b>: 0.01 passes and 0.02 fails.</li>
+</ul>
+<p>The functions also have examples in their docstrings (<code>&gt;&gt;&gt; parse_amount("450.00 Dr")</code>). <code>--doctest-modules</code> runs those too, so the documentation can't go stale.</p>
+<pre><code>$ .venv/Scripts/python -m pytest
+..................................................................       [100%]
+70 passed</code></pre>
+<div class="note good"><strong>Why bother on a learning project?</strong>
+In Phase 3 you'll compare four models by their scores. If the scorer itself has a bug, every number in your results table is wrong, and nothing will look broken. Tests are how you trust your own measuring stick.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="quiz">11. Check yourself</h2>
+<div class="quiz">
+  <details><summary>Q1. The grammar guarantees valid JSON. Why do we still need the audit?</summary>
+  <p>The grammar checks shape only: types, enums, patterns. <code>"debit": 45.0</code> is perfectly valid JSON even when the PDF said 450. Only the balance chain shows the number is wrong.</p></details>
+  <details><summary>Q2. Why is <code>category</code> placed after <code>raw_narration</code> in the schema?</summary>
+  <p>The model generates fields in schema order. Writing the narration first puts "UPI/DR/…/SWIGGY" into the context right before it has to choose "Food_Dining".</p></details>
+  <details><summary>Q3. Why does <code>parse_amount("45,67,8")</code> raise instead of returning 45678?</summary>
+  <p>That grouping matches neither the Western nor the lakh style, which suggests two columns ran together. A confident wrong number would flow silently into the ledger. Failing loudly is safer.</p></details>
+  <details><summary>Q4. A chunk's audit flags row 5 only. What most likely happened?</summary>
+  <p>Row 5's debit or credit was misread, or its balance was. Because the audit continues from the printed balance, one error gives one flag. If row 6 were also flagged, the balance on row 5 itself would be suspect.</p></details>
+  <details><summary>Q5. Why might 25 rows per chunk be too many?</summary>
+  <p>The output JSON is about 90–120 tokens per row. Including the input, 25 rows can exceed the 4096-token training context. Phase 2 will measure this with the real tokenizer.</p></details>
+</div>
+
+<footer>
+  Files from this phase: <code>ledgerlm/schema.py</code>, <code>ledgerlm/parsing.py</code>, <code>ledgerlm/audit.py</code>, <code>tests/test_parsing.py</code>, <code>tests/test_schema_audit.py</code>, <code>pytest.ini</code>.<br>
+  Run the tests: <code>.venv/Scripts/python -m pytest</code>
+</footer>
+
+</main>
+</body>
+</html>

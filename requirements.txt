@@ -3,3 +3,6 @@ pymupdf
 pydantic
 huggingface_hub
 python-dotenv
+pytest
+pandas
+pyarrow
