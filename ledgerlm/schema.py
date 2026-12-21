@@ -12,25 +12,43 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+# Region-neutral categories (2026-12-15 pivot: US/UK first, India secondary).
+# 16 of the 17 DoDataThings US labels map 1:1; only "Income" is split (salary vs other).
 CategoryEnum = Literal[
-    "Salary_Income",
-    "Client_Revenue",
-    "Rent_Housing",
-    "Food_Dining",
+    "Salary_Income",       # payroll, wages (US "PAYROLL", UK "BGC ... SALARY")
+    "Other_Income",        # client payments, refunds, interest earned, benefits
+    "Transfer",            # own-account moves and person-to-person (Zelle, Venmo, FPS to a person)
+    "Rent_Mortgage",
+    "Groceries",
+    "Food_Dining",         # restaurants, cafes, takeaway, delivery apps
     "Shopping_Retail",
+    "Utilities_Bills",     # energy, water, phone, internet, UK council tax goes to Tax_Government
+    "Transport",           # fuel, transit, rideshare, parking, tolls
+    "Travel",              # flights, hotels, car hire
+    "Subscriptions",       # software, streaming, memberships
     "Healthcare_Medical",
-    "Utilities_Bills",
-    "Travel_Transit",
-    "UPI_P2P_Transfer",
-    "Software_Subscriptions",
-    "EMI_Loan_Repayment",
-    "Tax_Government",
+    "Insurance",
+    "Loan_Repayment",      # personal/auto/student loans, credit card bill payments
+    "Bank_Fees",           # account fees, overdraft, interest charged, FX fees
+    "Tax_Government",      # IRS, HMRC, council tax, DMV, TV licence
     "ATM_Cash",
+    "Entertainment",
+    "Education",
+    "Personal_Care",
     "Other",
 ]
 
+# The payment rail the narration shows, not the app on top of it: a PayPal
+# pull from a checking account is ACH, a PayPal card charge is CARD.
 PaymentModeEnum = Literal[
-    "UPI", "NEFT", "RTGS", "IMPS", "ACH", "WIRE", "CARD", "CHEQUE", "CASH", "OTHER"
+    # shared
+    "CARD", "CASH", "INTERNAL_TRANSFER", "OTHER",
+    # US
+    "ACH", "WIRE", "ZELLE", "CHECK",
+    # UK
+    "DIRECT_DEBIT", "STANDING_ORDER", "FASTER_PAYMENT", "BACS", "CHAPS",
+    # India (secondary market)
+    "UPI", "NEFT", "RTGS", "IMPS",
 ]
 
 ISO_DATE = r"^\d{4}-\d{2}-\d{2}$"
@@ -43,7 +61,7 @@ class TransactionRow(BaseModel):
     raw_narration: str = Field(..., min_length=1, description="Stitched single-line original narration")
     clean_merchant: str = Field(..., description="Normalized counterparty or merchant name")
     payment_mode: PaymentModeEnum
-    reference_id: Optional[str] = Field(None, description="Extracted UTR, UPI ref, or cheque number")
+    reference_id: Optional[str] = Field(None, description="Check number, ACH trace/PPD ID, FPS/DD reference, or UTR/UPI ref")
     debit: float = Field(0.0, ge=0.0, description="Withdrawal amount (0.0 if credit)")
     credit: float = Field(0.0, ge=0.0, description="Deposit amount (0.0 if debit)")
     running_balance: float = Field(..., description="Post-transaction account balance")

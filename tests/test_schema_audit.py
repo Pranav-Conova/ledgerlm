@@ -10,9 +10,9 @@ from ledgerlm.schema import StatementChunkOutput, TransactionRow, chunk_json_sch
 def row(debit=0.0, credit=0.0, bal=0.0, **kw):
     base = dict(
         date="2024-01-01",
-        raw_narration="UPI/DR/123/SWIGGY",
-        clean_merchant="Swiggy",
-        payment_mode="UPI",
+        raw_narration="SQ *BLUE BOTTLE COFFEE OAKLAND CA",
+        clean_merchant="Blue Bottle Coffee",
+        payment_mode="CARD",
         category="Food_Dining",
         debit=debit,
         credit=credit,
@@ -36,7 +36,7 @@ def test_valid_row():
         {"date": "2024-02-31"},          # ISO shape, but no such day
         {"date": "2023-02-29"},          # not a leap year
         {"payment_mode": "PAYTM"},       # not in enum
-        {"category": "Groceries"},       # not in enum
+        {"category": "UPI_P2P_Transfer"}, # removed in US/UK pivot
         {"debit": -5.0},                 # negative amount
         {"raw_narration": ""},           # empty narration
         {"surprise_field": 1},           # extra key forbidden
@@ -120,6 +120,32 @@ def test_closing_balance_mismatch():
     assert res.mismatches == [] and res.closing_ok is False and not res.reconciled
 
 
-def test_fourteen_categories():
-    cats = chunk_json_schema()["$defs"]["TransactionRow"]["properties"]["category"]["enum"]
-    assert len(cats) == 14 and {"Shopping_Retail", "Healthcare_Medical"} <= set(cats)
+def _enum(field):
+    return chunk_json_schema()["$defs"]["TransactionRow"]["properties"][field]["enum"]
+
+
+def test_categories_cover_dodatathings_labels():
+    cats = set(_enum("category"))
+    assert len(cats) == 21 and "UPI_P2P_Transfer" not in cats
+    # every DoDataThings US label must have a home
+    dodatathings_map = {
+        "Education": "Education", "Entertainment": "Entertainment", "Fees": "Bank_Fees",
+        "Groceries": "Groceries", "Healthcare": "Healthcare_Medical", "Income": "Salary_Income",
+        "Insurance": "Insurance", "Mortgage": "Rent_Mortgage", "Personal Care": "Personal_Care",
+        "Rent": "Rent_Mortgage", "Restaurants": "Food_Dining", "Shopping": "Shopping_Retail",
+        "Subscription": "Subscriptions", "Transfer": "Transfer", "Transportation": "Transport",
+        "Travel": "Travel", "Utilities": "Utilities_Bills",
+    }
+    assert set(dodatathings_map.values()) <= cats
+
+
+@pytest.mark.parametrize("mode", ["ZELLE", "CHECK", "DIRECT_DEBIT", "STANDING_ORDER",
+                                  "FASTER_PAYMENT", "BACS", "UPI"])
+def test_us_uk_india_payment_modes(mode):
+    assert row(payment_mode=mode).payment_mode == mode
+
+
+def test_cheque_spelling_rejected():
+    # one term per thing: the enum uses US "CHECK"; UK "cheque" narrations map to it
+    with pytest.raises(ValidationError):
+        row(payment_mode="CHEQUE")

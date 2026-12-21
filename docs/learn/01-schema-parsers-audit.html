@@ -28,6 +28,7 @@
 <ol class="toc">
   <li><a href="#map">Where these files are used</a></li>
   <li><a href="#contract">The schema is a contract</a></li>
+  <li><a href="#pivot">Update: US/UK enums</a></li>
   <li><a href="#grammar">From schema to grammar</a></li>
   <li><a href="#order">Field order = thinking order</a></li>
   <li><a href="#budget">Token budget</a></li>
@@ -67,7 +68,7 @@ If the training data, the scorer and the production pipeline each had their own 
     model_config = ConfigDict(extra="forbid")
 
     date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
-    payment_mode: Literal["UPI", "NEFT", "RTGS", ... , "OTHER"]
+    payment_mode: Literal["CARD", "ACH", "ZELLE", ... , "OTHER"]
     debit:  float = Field(0.0, ge=0.0)
     credit: float = Field(0.0, ge=0.0)
     running_balance: float
@@ -84,11 +85,22 @@ If the training data, the scorer and the production pipeline each had their own 
 </table>
 <p>The categories are fixed in a <code>Literal</code> too. That's what makes "Field-level F1" possible in Phase 3: you can only score categories if the model must choose from a fixed list.</p>
 
+<h3 id="pivot">Update (21 Dec 2026): US/UK enums</h3>
+<p>The first version of the enums was India-shaped: <code>UPI_P2P_Transfer</code>, no Direct Debit, no Zelle. After the switch to US/UK as the main market, both lists changed. Changing them <b>before</b> generating any data matters: every training target and every gold label carries these values, so a late change means regenerating everything.</p>
+<table>
+  <tr><th>Enum</th><th>Before</th><th>After</th></tr>
+  <tr><td><code>payment_mode</code></td><td>10 values, mostly Indian rails</td><td>17 values: shared <code>CARD CASH INTERNAL_TRANSFER OTHER</code>, US <code>ACH WIRE ZELLE CHECK</code>, UK <code>DIRECT_DEBIT STANDING_ORDER FASTER_PAYMENT BACS CHAPS</code>, India <code>UPI NEFT RTGS IMPS</code></td></tr>
+  <tr><td><code>category</code></td><td>14</td><td>21, region-neutral. 16 of the 17 DoDataThings US labels map one-to-one, so that dataset can be used without relabelling; only "Income" splits into <code>Salary_Income</code> / <code>Other_Income</code>.</td></tr>
+</table>
+<div class="note"><strong>Two design rules behind the new lists</strong>
+<b>Label the rail, not the app.</b> PayPal, Venmo and Cash App ride on other rails. A PayPal pull from a checking account prints as an ACH line, a PayPal card charge as a card line, so the model labels what the narration shows.<br>
+<b>One term per thing.</b> The enum says <code>CHECK</code>. A UK "cheque" maps to it. Two spellings for one thing would split the F1 score and confuse the model. A test rejects <code>"CHEQUE"</code> to lock this in.</div>
+
 <!-- ───────────────────────────────────────────── -->
 <h2 id="grammar">3. From schema to grammar</h2>
 <p>Pydantic can export the class as a <b>JSON Schema</b>, a standard, language-neutral description. This is what our code produced:</p>
 <pre><code>"date":   { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-"payment_mode": { "type": "string", "enum": ["UPI", "NEFT", ..., "OTHER"] },
+"payment_mode": { "type": "string", "enum": ["CARD", "CASH", ..., "IMPS"] },
 "debit":  { "type": "number", "minimum": 0.0, "default": 0.0 },
 "reference_id": { "anyOf": [ {"type": "string"}, {"type": "null"} ] },
 ... "additionalProperties": false</code></pre>
