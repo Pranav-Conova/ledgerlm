@@ -10,7 +10,7 @@ Writes
 Every pair passes three gates or the build fails loudly:
   1. schema    target validates as StatementChunkOutput
   2. audit     page rows reconcile from the page's opening balance
-  3. visible   every row's printed balance string appears in the page text,
+  3. visible   every non-null balance string appears in the page text,
                so the text and target really describe the same rows
 """
 import argparse
@@ -49,7 +49,7 @@ def build_statement(template: str, seed: int):
         if not res.reconciled:                                                  # gate 2
             raise GateError(f"{template}/{seed} p{p}: audit failed {res.mismatches[:2]}")
         for r in rows:                                                          # gate 3
-            if fmt(abs(Decimal(str(r.running_balance)))) not in text:
+            if r.running_balance is not None and fmt(abs(Decimal(str(r.running_balance)))) not in text:
                 raise GateError(f"{template}/{seed} p{p}: balance {r.running_balance} not in text")
         pairs.append({
             "id": f"{template}-{seed:06d}-p{p + 1}",

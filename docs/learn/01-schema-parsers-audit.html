@@ -29,6 +29,7 @@
   <li><a href="#map">Where these files are used</a></li>
   <li><a href="#contract">The schema is a contract</a></li>
   <li><a href="#pivot">Update: US/UK enums</a></li>
+  <li><a href="#nullbal">Update: null running balance</a></li>
   <li><a href="#grammar">From schema to grammar</a></li>
   <li><a href="#order">Field order = thinking order</a></li>
   <li><a href="#budget">Token budget</a></li>
@@ -95,6 +96,17 @@ If the training data, the scorer and the production pipeline each had their own 
 <div class="note"><strong>Two design rules behind the new lists</strong>
 <b>Label the rail, not the app.</b> PayPal, Venmo and Cash App ride on other rails. A PayPal pull from a checking account prints as an ACH line, a PayPal card charge as a card line, so the model labels what the narration shows.<br>
 <b>One term per thing.</b> The enum says <code>CHECK</code>. A UK "cheque" maps to it. Two spellings for one thing would split the F1 score and confuse the model. A test rejects <code>"CHEQUE"</code> to lock this in.</div>
+
+<h3 id="nullbal">Update (21 Dec 2026): running balance can be null</h3>
+<p>Many US banks print no balance column at all. HSBC UK prints it only on the <b>last row of each day</b>. With <code>running_balance</code> required on every row, the model would have had to <i>calculate</i> missing balances. That is arithmetic, which small models get wrong, and it would hide the very errors the audit exists to catch.</p>
+<pre><code>running_balance: Optional[float] = Field(...)   # key required, value may be null</code></pre>
+<p><b>Required but nullable</b> is deliberate. The key is always emitted, so the field order and the grammar stay fixed, and <code>null</code> honestly means "not printed". Leaving the key out is still a validation error.</p>
+<p>The audit adapts. A null row is not checked on its own: the computed balance carries forward. The next row that <i>does</i> print a balance then checks every amount since the previous one:</p>
+<pre><code>opening 1,000.00
+  debit  10.00   balance null    carried: 990.00
+  debit   2.00   balance null    carried: 988.00   (PDF said 20.00, misread)
+  credit  5.00   balance 975.00  expected 993.00  → mismatch flagged here</code></pre>
+<p>The error is caught, but it is reported on the row with the printed balance rather than the misread row. A new <code>checked</code> count and a <code>verified</code> property separate "no contradiction found" from "actually checked something". A chunk with no printed balances and no closing balance is <code>reconciled</code> (nothing contradicts it) but not <code>verified</code>.</p>
 
 <!-- ───────────────────────────────────────────── -->
 <h2 id="grammar">3. From schema to grammar</h2>

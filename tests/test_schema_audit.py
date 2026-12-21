@@ -149,3 +149,40 @@ def test_cheque_spelling_rejected():
     # one term per thing: the enum uses US "CHECK"; UK "cheque" narrations map to it
     with pytest.raises(ValidationError):
         row(payment_mode="CHEQUE")
+
+
+# ---------- optional running balance ----------
+
+def test_balance_null_allowed_but_key_required():
+    assert row(debit=5, bal=None).running_balance is None
+    js = ('{"transactions": [{"date": "2024-01-01", "raw_narration": "x", "clean_merchant": "x",'
+          ' "payment_mode": "CASH", "debit": 100, "credit": 0, "category": "ATM_Cash"}]}')
+    with pytest.raises(ValidationError):            # omitted key is an error, null is not
+        StatementChunkOutput.model_validate_json(js)
+    rb = chunk_json_schema()["$defs"]["TransactionRow"]
+    assert "running_balance" in rb["required"]
+
+
+def test_audit_end_of_day_balances():
+    # HSBC style: balance printed only on the day's last row. The printed row
+    # checks every amount since the previous printed balance.
+    rows = [row(debit=10, bal=None), row(debit=20, bal=None), row(credit=5, bal=975)]
+    res = audit_rows(rows, opening_balance=1000)
+    assert res.reconciled and res.verified and res.checked == 1
+    assert res.last_balance == Decimal("975")
+
+
+def test_audit_catches_misread_amount_before_printed_balance():
+    rows = [row(debit=10, bal=None), row(debit=2, bal=None), row(credit=5, bal=975)]  # 20 read as 2
+    res = audit_rows(rows, opening_balance=1000)
+    assert [m.index for m in res.mismatches] == [2]
+    assert res.mismatches[0].expected == Decimal("993")
+
+
+def test_audit_no_balances_needs_closing():
+    rows = [row(debit=10, bal=None), row(credit=30, bal=None)]
+    unverified = audit_rows(rows, opening_balance=100)
+    assert unverified.reconciled and not unverified.verified and unverified.checked == 0
+    assert unverified.last_balance == Decimal("120")      # carried for the next chunk
+    assert audit_rows(rows, 100, closing_balance=120).verified
+    assert not audit_rows(rows, 100, closing_balance=125).reconciled

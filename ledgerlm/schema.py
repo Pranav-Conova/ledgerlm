@@ -64,7 +64,13 @@ class TransactionRow(BaseModel):
     reference_id: Optional[str] = Field(None, description="Check number, ACH trace/PPD ID, FPS/DD reference, or UTR/UPI ref")
     debit: float = Field(0.0, ge=0.0, description="Withdrawal amount (0.0 if credit)")
     credit: float = Field(0.0, ge=0.0, description="Deposit amount (0.0 if debit)")
-    running_balance: float = Field(..., description="Post-transaction account balance")
+    # Required but nullable: the key is always emitted (stable field order for the
+    # grammar), and is null when the statement prints no balance on this row
+    # (many US banks; HSBC UK prints it only on the last row of each day).
+    # Never computed by the model: a null is honest, an invented balance is not.
+    running_balance: Optional[float] = Field(
+        ..., description="Post-transaction balance as printed on this row, or null if not printed"
+    )
     category: CategoryEnum
     tax_deductible_flag: bool = Field(
         False, description="True if likely business expense, rent, or statutory tax payment"

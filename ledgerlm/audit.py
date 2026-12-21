@@ -5,6 +5,12 @@
 Works chunk by chunk: `audit_rows` takes the balance carried in from the
 previous chunk, so a statement split into 25-row chunks is checked across the
 chunk boundaries too.
+
+Rows with no printed balance (running_balance = None) are not checked on their
+own: the chain carries forward through them, and the next row that does print a
+balance checks all the amounts since the last one. With no printed balances at
+all, only the closing balance can verify the chunk; `checked` says how many
+rows were actually verified.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -40,13 +46,20 @@ class Mismatch:
 @dataclass
 class AuditResult:
     rows: int
+    checked: int = 0     # rows with a printed balance that were compared
     mismatches: List[Mismatch] = field(default_factory=list)
     last_balance: Optional[Decimal] = None   # carry into the next chunk
     closing_ok: Optional[bool] = None        # set when a closing balance is given
 
     @property
     def reconciled(self) -> bool:
+        """No contradiction found. Says nothing about coverage: see `verified`."""
         return not self.mismatches and self.closing_ok is not False
+
+    @property
+    def verified(self) -> bool:
+        """Reconciled, and at least one printed balance or the closing balance was checked."""
+        return self.reconciled and (self.checked > 0 or self.closing_ok is True)
 
 
 def audit_rows(
@@ -58,7 +71,12 @@ def audit_rows(
     result = AuditResult(rows=0)
     for i, row in enumerate(rows):
         expected = prev - dec(row.debit) + dec(row.credit)
+        if row.running_balance is None:
+            prev = expected          # nothing printed: carry the computed balance
+            result.rows += 1
+            continue
         actual = dec(row.running_balance)
+        result.checked += 1
         if abs(expected - actual) > TOLERANCE:
             result.mismatches.append(Mismatch(i, expected, actual))
         # Continue from the *printed* balance, so one bad row is reported once
