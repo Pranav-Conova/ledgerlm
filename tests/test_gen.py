@@ -1,0 +1,103 @@
+import random
+import re
+from collections import Counter
+from decimal import Decimal
+
+import pytest
+
+from gen.build import build_statement
+from gen.catalog import CATALOG
+from gen.sampler import sample_statement
+from ledgerlm.audit import audit_rows
+from ledgerlm.schema import CategoryEnum
+from typing import get_args
+
+CATS = set(get_args(CategoryEnum))
+
+
+@pytest.mark.parametrize("region", ["US", "UK"])
+def test_statement_reconciles_from_opening(region):
+    for seed in range(20):
+        st = sample_statement(region, random.Random(seed))
+        res = audit_rows(st.rows, st.opening, st.closing)
+        assert res.reconciled, (region, seed, res.mismatches[:1])
+
+
+@pytest.mark.parametrize("region", ["US", "UK"])
+def test_same_seed_same_statement(region):
+    a = sample_statement(region, random.Random(7))
+    b = sample_statement(region, random.Random(7))
+    assert a.rows == b.rows and a.opening == b.opening
+
+
+def test_rows_sorted_and_inside_period():
+    st = sample_statement("UK", random.Random(3))
+    dates = [r.date for r in st.rows]
+    assert dates == sorted(dates)
+    assert st.period_start.isoformat() <= dates[0] and dates[-1] <= st.period_end.isoformat()
+
+
+def test_catalog_categories_are_valid():
+    for region in CATALOG.values():
+        for group in region.values():
+            for m in group:
+                assert m.category in CATS, m
+                assert 0 < m.lo <= m.hi, m
+
+
+def test_label_conventions():
+    rows = [r for s in range(30) for reg in ("US", "UK")
+            for r in sample_statement(reg, random.Random(s)).rows]
+    for r in rows:
+        if r.payment_mode == "CARD":
+            assert r.reference_id is None
+        if r.payment_mode in ("ACH", "ZELLE", "CHECK", "DIRECT_DEBIT", "FASTER_PAYMENT"):
+            assert r.reference_id and r.reference_id in r.raw_narration
+        if r.category == "Tax_Government":
+            assert r.tax_deductible_flag
+        if r.payment_mode == "FASTER_PAYMENT":
+            # initial only on the line -> initial only in the label
+            assert len(r.clean_merchant.split()[0]) == 1
+    modes = Counter(r.payment_mode for r in rows)
+    for m in ["CARD", "ACH", "DIRECT_DEBIT", "BACS"]:
+        assert modes[m] > 0
+
+
+def test_no_square_prefix_on_chains():
+    rows = [r for s in range(60) for r in sample_statement("US", random.Random(s)).rows]
+    assert not any("SQ *UBER" in r.raw_narration or "TST* UBER" in r.raw_narration for r in rows)
+
+
+@pytest.mark.parametrize("template", ["us_harborview", "uk_northgate"])
+def test_build_gates_pass_and_pages_chain(template):
+    for seed in range(3):
+        _, pairs, stmt = build_statement(template, seed)
+        assert sum(len(p["target"]["transactions"]) for p in pairs) == len(stmt["rows"])
+        # each page opens on the previous page's last balance
+        for prev, cur in zip(pairs, pairs[1:]):
+            last = prev["target"]["transactions"][-1]["running_balance"]
+            assert Decimal(cur["opening_balance"]) == Decimal(str(last))
+        assert all(len(p["target"]["transactions"]) <= 25 for p in pairs)
+
+
+def test_us_page_text_has_year_in_header():
+    # MM/DD rows have no year; the period header on every page must supply it
+    _, pairs, stmt = build_statement("us_harborview", 1)
+    year = stmt["period"][0][:4]
+    assert all(year in p["input"] for p in pairs)
+
+
+def test_uk_blank_repeat_dates():
+    _, pairs, _ = build_statement("uk_northgate", 2)
+    for p in pairs:
+        rows = p["target"]["transactions"]
+        days = [r["date"] for r in rows]
+        printed = [ln for ln in p["input"].splitlines() if re.match(r"\s*\d\d [A-Z][a-z]{2} \d\d ", ln)]
+        assert len(printed) == len(set(days))   # one printed date per distinct day
+
+
+def test_overdraft_stays_shallow():
+    lows = [min(Decimal(str(r.running_balance)) for r in sample_statement(reg, random.Random(s)).rows)
+            for s in range(100) for reg in ("US", "UK")]
+    assert min(lows) >= Decimal("-500")
+    assert sum(l < 0 for l in lows) > 10        # but overdrafts do occur

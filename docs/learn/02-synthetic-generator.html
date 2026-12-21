@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2 · The Synthetic Data Generator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<p class="label">Learning log · Phase 2 of 8 · <a href="index.html">all phases</a></p>
+<h1>The Synthetic Data Generator</h1>
+<p class="lede">No public dataset has real US or UK bank statements with correct answers, because real statements are private. So we make our own. The code builds the answer first, then draws a PDF from it, then reads the PDF back the way production will. Each page becomes one training example whose answer is correct by construction.</p>
+
+<div class="phases" aria-label="Project phases">
+  <div class="phase"><b>0</b>Setup &amp; data check</div>
+  <div class="phase"><b>1</b>Schema &amp; utils</div>
+  <div class="phase now"><b>2</b>Data generator</div>
+  <div class="phase"><b>3</b>Baselines</div>
+  <div class="phase"><b>4</b>QLoRA train</div>
+  <div class="phase"><b>5</b>Serving</div>
+  <div class="phase"><b>6</b>Pipeline</div>
+  <div class="phase"><b>7</b>Deploy</div>
+  <div class="phase"><b>8</b>Release</div>
+</div>
+
+<ol class="toc">
+  <li><a href="#why">Why synthetic, and what "real" means here</a></li>
+  <li><a href="#flow">The four steps</a></li>
+  <li><a href="#catalog">Step 1a: a catalog that knows every answer</a></li>
+  <li><a href="#conventions">Step 1b: labelling rules</a></li>
+  <li><a href="#balance">Step 1c: balances by construction</a></li>
+  <li><a href="#render">Step 2: render with templates</a></li>
+  <li><a href="#extract">Step 3: extract text the production way</a></li>
+  <li><a href="#chunk">One page = one training example</a></li>
+  <li><a href="#gates">Step 4: three gates</a></li>
+  <li><a href="#bugs">Bugs we caught by looking</a></li>
+  <li><a href="#numbers">What we built</a></li>
+  <li><a href="#limits">Known gaps</a></li>
+  <li><a href="#quiz">Check yourself</a></li>
+</ol>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="why">1. Why synthetic, and what "real" means here</h2>
+<p>We searched for real data before building this:</p>
+<table>
+  <tr><th>Source</th><th>What it is</th><th>Use</th></tr>
+  <tr><td>MoneyData (Mendeley, CC BY 4.0)</td><td>One real person's anonymised account, ~6.5k transactions, has balances</td><td>Testing only</td></tr>
+  <tr><td>Bankstatemently benchmark (MIT)</td><td>5 realistic synthetic PDFs, answers kept on their server</td><td>Testing only</td></tr>
+  <tr><td>DoDataThings US v2 (MIT)</td><td>68k synthetic descriptions in real US formats, no merchant labels</td><td>Format reference</td></tr>
+  <tr><td>Hugging Face "bank statement" sets</td><td>All synthetic; AgamiAI's balances don't add up</td><td>Not used</td></tr>
+</table>
+<p>So training data is synthetic, and the <b>realism</b> comes from three things we copy from real statements:</p>
+<ul>
+  <li><b>Descriptor formats</b>: how a line actually prints. <code>ORIG CO NAME:… SEC:PPD TRACE#:…</code>, <code>SQ *</code>, <code>DD BRITISH GAS 85002…</code>.</li>
+  <li><b>Layout habits</b>: MM/DD dates with no year, blank repeat dates, Paid out / Paid in columns, brought-forward rows, overdrawn balances printed as "OD".</li>
+  <li><b>Extraction noise</b>: we read our PDFs with the same code production uses, so wrapped lines and column gaps are real.</li>
+</ul>
+<div class="note warn"><strong>The risk to remember</strong>
+A model trained only on our generator might learn our habits rather than banks' habits. That is why the final score must come from data the generator never made: MoneyData, the Bankstatemently PDFs and, ideally, a real redacted statement.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="flow">2. The four steps</h2>
+<pre><code>gen/sampler.py     sample a month of transactions   → exact JSON answer
+gen/templates.py   draw it as a PDF (HTML → PDF)     → bytes, plus which rows sit on which page
+ledgerlm/extract.py  read each page back as text      → the model's input
+gen/build.py       check 3 gates, write pairs.jsonl → (input, target) per page</code></pre>
+<p>Run it: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v0</code>. 200 statements take about 4 seconds.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="catalog">3. Step 1a: a catalog that knows every answer</h2>
+<p>DoDataThings has realistic strings but only a category label. Nothing says <code>PYPL*TRADER JOE'S</code> means merchant "Trader Joe's", so we couldn't fill <code>clean_merchant</code> from it. Instead <code>gen/catalog.py</code> stores each merchant once with everything we need:</p>
+<pre><code>("Trader Joe's", "TRADER JOE S", "Groceries", 12, 140)
+  clean name     how it prints    category   min/max amount</code></pre>
+<p>The sampler then wraps the printed form in a bank's house style. One merchant can print many ways, and the answer stays the same:</p>
+<pre><code>TRADER JOE S #4417 OAKLAND CA
+PURCHASE AUTHORIZED ON 03/14 TRADER JOE S OAKLAND CA S384…  CARD 0291
+CARD PURCHASE 03/14 TRADER JOE S OAKLAND CA CARD 0291
+POS DEBIT TRADER JOE S OAKLAND CA</code></pre>
+<p>That teaches the model the skill we want: strip the bank's wrapper and find the merchant. It's better than memorising a fixed string.</p>
+<p>Real brand names appear because real statements name real brands. The <b>banks</b> on our templates are fictional ("Harborview Bank", "Northgate Bank"), and so are all people.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="conventions">4. Step 1b: labelling rules</h2>
+<p>A model can only learn a rule that is applied the same way every time. These rules sit at the top of <code>gen/sampler.py</code>, and the Phase 3 hand-labelled test set must follow them too:</p>
+<table>
+  <tr><th>Field</th><th>Rule</th><th>Example</th></tr>
+  <tr><td><code>raw_narration</code></td><td>Everything printed between the date and the amount, joined with single spaces. The UK type code is included.</td><td><code>BGC BRIGHTWATER COUNCIL PAYROLL</code></td></tr>
+  <tr><td><code>clean_merchant</code></td><td>The counterparty <b>as far as the line shows it</b>. <code>""</code> if the line names none.</td><td><code>FPO O SHAH …</code> → <code>"O Shah"</code>, not "Olivia Shah"</td></tr>
+  <tr><td><code>payment_mode</code></td><td>The rail the line shows</td><td><code>BGC</code> → <code>BACS</code>, <code>DD</code> → <code>DIRECT_DEBIT</code></td></tr>
+  <tr><td><code>reference_id</code></td><td>The bank-printed ID; <code>null</code> for card lines</td><td>PPD ID, trace number, check number, DD mandate, FPS ID</td></tr>
+  <tr><td><code>tax_deductible_flag</code></td><td>True for <code>Tax_Government</code> and for merchants marked "business" in the catalog</td><td>HMRC, AWS, Adobe, Xero</td></tr>
+</table>
+<div class="note"><strong>Why "O Shah" matters</strong>
+The first version labelled that row "Olivia Shah", because the generator knew the full name. The model only sees "O SHAH", so it could never get that right. Worse, training on it would teach the model to <i>invent</i> first names. The rule is: <b>the label may only contain what the input contains</b>. Breaking it is the commonest way synthetic data teaches hallucination.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="balance">5. Step 1c: balances by construction</h2>
+<p>All money is <code>Decimal</code>, rounded half-up to cents. Each row's balance is the previous balance ± its amount, computed in code, so the chain always adds up. That is the opposite of AgamiAI, where 0 of 40 statements reconcile.</p>
+<p>Choosing the <b>opening balance</b> turned out to matter. The first version picked a random £300–£9,000 and simply hoped. A renter paying £1,900 on the 1st, but paid on the 26th, went to <b>−£4,649.31 OD</b>. That's unrealistic, and it would teach the model that huge overdrafts are normal. The fix:</p>
+<pre><code>lowest = most negative running total over the month (starting from 0)
+floor  = small positive cushion, or a small overdraft (-£20 to -£500) in ~30% of statements
+opening = max(random 300–9000, floor - lowest)</code></pre>
+<p>A test now checks that over 200 statements no balance goes below −500, and that some do go negative. So the model still sees the "OD" format.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="render">6. Step 2: render with templates</h2>
+<p>Each template is a Python function that builds HTML for each page. PyMuPDF's <code>Story</code> then lays out that HTML into a PDF, with no browser and no WeasyPrint (which is painful to install on Windows).</p>
+<div class="twocol">
+<div class="card"><b>us_harborview</b> (US, Letter)
+<ul>
+  <li><code>05/01</code> dates with <b>no year</b>. The year exists only in the period header, repeated on every page.</li>
+  <li>One signed <code>AMOUNT</code> column: <code>-3,016.11</code> is money out.</li>
+  <li>Beginning / Ending Balance rows that are <b>not</b> transactions.</li>
+  <li>Long ACH lines wrap onto 2–4 lines.</li>
+</ul></div>
+<div class="card"><b>uk_northgate</b> (UK, A4)
+<ul>
+  <li><code>22 Jan 25</code> printed only on the <b>first row of each day</b>. The model must carry the date down.</li>
+  <li>Separate <code>Type</code> column: DD, SO, FPI, FPO, BGC, VIS, <code>)))</code>.</li>
+  <li><code>Paid out</code> / <code>Paid in</code> columns, one of them blank on each row.</li>
+  <li>BROUGHT / CARRIED FORWARD rows, and <code>2,706.73 OD</code> for overdrawn.</li>
+</ul></div>
+</div>
+<p>Each statement also randomises font (serif or sans), size (8–9 pt), rows per page and the bank's narration style. So two statements from one template still look different.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="extract">7. Step 3: extract text the production way</h2>
+<p>Plain <code>page.get_text()</code> returns text in reading order, <b>one cell per line</b>. Here is our own US PDF read that way:</p>
+<pre><code>TRANSACTION DETAIL
+DATE
+DESCRIPTION
+AMOUNT
+BALANCE
+Beginning Balance
+$7,145.59
+05/01
+ORBITAL DYNAMICS INC PAYROLL
+PPD ID: 4214304432
+2,938.33
+10,083.92</code></pre>
+<p>Which number is the amount, and which the balance? Only the order tells you, and with blank cells the order breaks. So <code>ledgerlm/extract.py</code> rebuilds each line from word positions instead. It groups words by height on the page, then pads with spaces to keep columns aligned, like <code>pdftotext -layout</code>:</p>
+<pre><code>TRANSACTION DETAIL
+ DATE         DESCRIPTION                              AMOUNT          BALANCE
+              Beginning Balance                                       $7,145.59
+ 05/01        ORBITAL DYNAMICS INC PAYROLL           2,938.33        10,083.92
+              PPD ID: 4214304432
+ 05/01        GREYSTAR RENT PMT PPD                  -3,016.11        7,067.81
+              ID: 8404948366</code></pre>
+<p>Now a row reads as a row. Words closer than two character widths get one space. Without that rule, grid rounding produced <code>AMEX&nbsp;&nbsp;EPAYMENT</code>, adding noise the model would have had to learn to ignore.</p>
+<div class="note good"><strong>One function for training and production</strong>
+The same <code>page_text()</code> runs on synthetic PDFs now and on customers' PDFs later. If training used one extractor and production another, the model would meet text shaped in a way it never saw. That's a classic, silent accuracy drop called <i>train/serve skew</i>.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="chunk">8. One page = one training example</h2>
+<p>The blueprint said "25-row chunks". The hard part is lining text up with answers: if you cut text at row 25, where exactly is row 25 in the messy text? Because the templates paginate rows themselves, we know exactly which rows land on each page. So a page is a chunk, and each template keeps pages at 25 rows or fewer. Here is a real UK page 2 from <code>data/synthetic/v0</code> (id <code>uk_northgate-000025-p2</code>):</p>
+<pre><code> Date      Type   Description                Paid out     Paid in      Balance
+                  BALANCE BROUGHT                                     5,238.56
+                  FORWARD
+ 22 Jan 25 DEB    CARD PAYMENT TO               15.56                 5,223.00
+                  NETFLIX.COM ON 22 JAN
+ 24 Jan 25 BGC    BRIGHTWATER COUNCIL                     3,130.14    8,353.14
+                  PAYROLL
+ 25 Jan 25 )))    CARD PAYMENT TO BP            46.83                 8,306.31
+                  ON 25 JAN
+ 31 Jan 25 VIS    CARD PAYMENT TO                3.51                 8,302.80
+                  GREGGS ON 29 JAN
+           DD     VIRGIN MEDIA                  38.19                 8,264.61
+                  770742066707</code></pre>
+<p>The last row has no printed date: the model must write <code>2025-01-31</code>. "BROUGHT FORWARD" is not a transaction, but its balance is this page's opening balance for the audit. Production can split pages the same way, and Phase 6 will also handle real pages longer than 25 rows.</p>
+<p>Size check: the longest input is ~4.6k characters and the longest target ~7.1k characters, together roughly 4k tokens. That fits the 4096-token training limit, just. Phase 4 will measure it with the real Qwen tokenizer.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="gates">9. Step 4: three gates</h2>
+<p><code>gen/build.py</code> refuses to write a pair unless all three pass. One failure stops the whole build: a silently skipped bad example is worse than a crash.</p>
+<table>
+  <tr><th>Gate</th><th>Checks</th><th>Catches</th></tr>
+  <tr><td>1. schema</td><td>Target validates as <code>StatementChunkOutput</code></td><td>Bad enum, impossible date, debit and credit both set</td></tr>
+  <tr><td>2. audit</td><td>Page rows reconcile from the page's opening balance</td><td>Arithmetic bugs in the generator</td></tr>
+  <tr><td>3. visible</td><td>Every row's printed balance string appears in the page text</td><td>Text and target out of step: rows on the wrong page, a row cut off, a template that hid a row</td></tr>
+</table>
+<p>Gate 3 is the important one. Gates 1 and 2 only check the answer. Gate 3 checks that the <b>question and the answer describe the same rows</b>, which no schema can check.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="bugs">10. Bugs we caught by looking</h2>
+<p>All gates passed on the first run, and the data still had four problems. They were only found by printing pages and reading them:</p>
+<table>
+  <tr><th>Seen</th><th>Problem</th><th>Fix</th></tr>
+  <tr><td><code>O SHAH</code> → "Olivia Shah"</td><td>Label held information the input lacked</td><td>Label = initial + surname, and a test enforces it</td></tr>
+  <tr><td><code>-4,649.31 OD</code></td><td>Unrealistic overdrafts</td><td>Opening balance from the month's low point</td></tr>
+  <tr><td><code>SQ *UBER *EATS</code></td><td>Square prefix on a chain that has its own <code>*</code></td><td>Prefix only on independents</td></tr>
+  <tr><td><code>GREYSTAR RENT RENT PMT</code></td><td>Purpose word doubled</td><td>Catalog descriptor trimmed</td></tr>
+</table>
+<p>The <code>£</code> showing as <code>�</code> looked like a fifth bug but wasn't. The file held U+00A3 correctly; only the Windows console could not display it. Check the bytes before fixing anything.</p>
+<div class="note warn"><strong>Lesson</strong>
+Automated checks prove data is <i>consistent</i>, not that it's <i>sensible</i>. Always read some raw examples with your own eyes before training on them.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="numbers">11. What we built</h2>
+<p><code>data/synthetic/v0</code>: 100 statements per template → <b>200 statements, 642 page pairs, 8,605 rows</b>, built in ~4 s. The data folder is git-ignored, so rebuild it with the command above (same seeds give the same data).</p>
+<p>Payment-mode mix from the earlier 589-page build (it is similar for v0):</p>
+<pre><code>CARD 5476   ACH 726   DIRECT_DEBIT 485   CASH 207   OTHER 156   ZELLE 144
+FASTER_PAYMENT 137   INTERNAL_TRANSFER 106   BACS 100   STANDING_ORDER 64
+CHECK 48   WIRE 9   CHAPS 8</code></pre>
+<p>Card lines are ~70%, close to real current accounts. But WIRE and CHAPS have under 10 examples each, which is too few for the model to learn them reliably. We'll boost rare classes when we build the final training mix rather than distort single statements.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">12. Known gaps (next steps of this phase)</h2>
+<ul>
+  <li><b>Only 2 templates.</b> The model could memorise two layouts. Target: 8–12, plus one held-out template used only for testing.</li>
+  <li><b>No statements without per-row balances.</b> Many US banks (and HSBC UK, which prints the balance only at end of day) don't print a balance on every row. Our schema needs <code>running_balance</code> on every row, so supporting them needs a schema decision first.</li>
+  <li><b>No scanned/OCR noise</b> yet: everything is born-digital text.</li>
+  <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
+</ul>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="quiz">13. Check yourself</h2>
+<div class="quiz">
+  <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
+  <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
+  <details><summary>Q2. Why not label DoDataThings strings and train on them directly?</summary>
+  <p>They carry a category but no clean merchant, payment mode or reference ID. They also aren't laid out as statement pages, so there's no PDF text, no balances and no audit. We copy their <i>formats</i> into our catalog instead.</p></details>
+  <details><summary>Q3. What is train/serve skew, and how does this phase avoid it?</summary>
+  <p>When the input at serving time is shaped differently from training input, accuracy drops without warning. We avoid it by extracting training text with the exact <code>page_text()</code> function production will use.</p></details>
+  <details><summary>Q4. A US page shows <code>05/01</code>. How does the model know the year?</summary>
+  <p>From the period header ("May 1, 2024 through May 31, 2024"), which the template prints on every page. A test checks the year appears on every page. Without it, page 2's dates would be impossible to complete.</p></details>
+  <details><summary>Q5. Why does one bad example stop the whole build instead of being skipped?</summary>
+  <p>A skip hides a generator bug that probably affects many other examples in subtler ways. Failing loudly forces the root cause to be fixed.</p></details>
+</div>
+
+<footer>
+  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v0</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+</footer>
+
+</main>
+</body>
+</html>
