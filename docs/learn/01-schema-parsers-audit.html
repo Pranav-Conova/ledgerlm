@@ -7,17 +7,16 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="topbar"><div class="wrap"><a class="brand" href="index.html">Learning Log</a><a class="all" href="index.html">All phases</a></div></div>
+<main>
 
-<header class="hero"><div class="wrap">
 <p class="label">Learning log · Phase 1 of 8 · <a href="index.html">all phases</a></p>
 <h1>Schema, Parsers &amp; the Audit</h1>
 <p class="lede">Before generating data or training anything, we write down exactly what a correct answer looks like, and build the tools that check it. Everything later in the project depends on these three files.</p>
 
 <div class="phases" aria-label="Project phases">
-  <a class="phase" href="00-setup-and-data-check.html"><b>0</b>Setup &amp; data check</a>
+  <div class="phase"><b>0</b>Setup &amp; data check</div>
   <div class="phase now"><b>1</b>Schema &amp; utils</div>
-  <a class="phase" href="02-synthetic-generator.html"><b>2</b>Data generator</a>
+  <div class="phase"><b>2</b>Data generator</div>
   <div class="phase"><b>3</b>Baselines</div>
   <div class="phase"><b>4</b>QLoRA train</div>
   <div class="phase"><b>5</b>Serving</div>
@@ -25,10 +24,7 @@
   <div class="phase"><b>7</b>Deploy</div>
   <div class="phase"><b>8</b>Release</div>
 </div>
-</div></header>
 
-<div class="wrap layout">
-<nav class="side" aria-label="On this page"><strong>On this page</strong>
 <ol class="toc">
   <li><a href="#map">Where these files are used</a></li>
   <li><a href="#contract">The schema is a contract</a></li>
@@ -44,9 +40,7 @@
   <li><a href="#tests">Tests: why and how</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
-</nav>
 
-<main>
 <!-- ───────────────────────────────────────────── -->
 <h2 id="map">1. Where these files are used</h2>
 <p>Phase 1 built a small Python package called <code>ledgerlm/</code> with three modules. Each one is reused in several later phases:</p>
@@ -279,14 +273,11 @@ In Phase 3 you'll compare four models by their scores. If the scorer itself has 
   <p>The output JSON is about 90–120 tokens per row. Including the input, 25 rows can exceed the 4096-token training context. Phase 2 will measure this with the real tokenizer.</p></details>
 </div>
 
-<nav class="pager" aria-label="Phases"><a href="00-setup-and-data-check.html">Phase 0: Setup &amp; data check</a><a class="next" href="02-synthetic-generator.html">Phase 2: Data generator</a></nav>
-
 <footer>
   Files from this phase: <code>ledgerlm/schema.py</code>, <code>ledgerlm/parsing.py</code>, <code>ledgerlm/audit.py</code>, <code>tests/test_parsing.py</code>, <code>tests/test_schema_audit.py</code>, <code>pytest.ini</code>.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>
-</div>
 </body>
 </html>

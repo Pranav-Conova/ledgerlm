@@ -4,24 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Learning Log · Bank Statement SLM</title>
-<link rel="stylesheet" href="style.css">
+<style>
+  body { margin: 0; background: #fbfaf7; color: #1d1d1b; font: 17px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: #161615; color: #e9e7e2; } a { color: #8db7e0; } li span { color: #9b998f; } }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px; }
+  a { color: #2f5d8a; }
+  li { margin: 10px 0; }
+  li span { color: #6b6a66; font-size: .92rem; display: block; }
+</style>
 </head>
 <body>
-<header class="hero"><div class="wrap">
+<main>
 <h1>Learning Log</h1>
-<p class="lede">Fine-tuning a small language model to turn bank statement PDFs into a verified ledger, one phase at a time.</p>
-</div></header>
-<main class="wrap home">
-<ol class="steps" start="0">
-  <li class="open"><a class="step" href="00-setup-and-data-check.html"><div class="n">0</div><b>Setup &amp; Data Reality Check</b><span>Workspace, virtual envs, Hugging Face Hub, model licences, VRAM math, what a PDF really is, the balance audit, and the dataset bug we found.</span></a></li>
-  <li class="open"><a class="step" href="01-schema-parsers-audit.html"><div class="n">1</div><b>Schema, Parsers &amp; the Audit</b><span>Pydantic contract, JSON Schema to grammar, field order, token budget, amount/date parsing, the audit engine, tests.</span></a></li>
-  <li class="open"><a class="step" href="02-synthetic-generator.html"><div class="n">2</div><b>The Synthetic Data Generator</b><span>Why synthetic, a catalog that knows every answer, labelling rules, balances by construction, HTML-to-PDF templates, layout text extraction, page = chunk, three gates, and four bugs found by reading the data.</span></a></li>
-  <li><div class="step"><div class="n">3</div><b>Baseline benchmark</b></div></li>
-  <li><div class="step"><div class="n">4</div><b>QLoRA training</b></div></li>
-  <li><div class="step"><div class="n">5</div><b>Serving &amp; constrained decoding</b></div></li>
-  <li><div class="step"><div class="n">6</div><b>Production pipeline</b></div></li>
-  <li><div class="step"><div class="n">7</div><b>Deployment</b></div></li>
-  <li><div class="step"><div class="n">8</div><b>Release</b></div></li>
+<p>Fine-tuning a small language model to turn bank statement PDFs into a verified ledger, one phase at a time.</p>
+<ol start="0">
+  <li><a href="00-setup-and-data-check.html">Setup &amp; Data Reality Check</a>
+    <span>Workspace, virtual envs, Hugging Face Hub, model licences, VRAM math, what a PDF really is, the balance audit, and the dataset bug we found.</span></li>
+  <li><a href="01-schema-parsers-audit.html">Schema, Parsers &amp; the Audit</a><span>Pydantic contract, JSON Schema to grammar, field order, token budget, amount/date parsing, the audit engine, tests.</span></li>
+  <li><a href="02-synthetic-generator.html">The Synthetic Data Generator</a><span>Why synthetic, a catalog that knows every answer, labelling rules, balances by construction, HTML-to-PDF templates, layout text extraction, page = chunk, three gates, and four bugs found by reading the data.</span></li>
+  <li>Baseline benchmark</li>
+  <li>QLoRA training</li>
+  <li>Serving &amp; constrained decoding</li>
+  <li>Production pipeline</li>
+  <li>Deployment</li>
+  <li>Release</li>
 </ol>
 </main>
 </body>
