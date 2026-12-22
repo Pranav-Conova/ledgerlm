@@ -7,15 +7,16 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<div class="topbar"><div class="wrap"><a class="brand" href="index.html">Learning Log</a><a class="all" href="index.html">All phases</a></div></div>
 
+<header class="hero"><div class="wrap">
 <p class="label">Learning log · Phase 2 of 8 · <a href="index.html">all phases</a></p>
 <h1>The Synthetic Data Generator</h1>
 <p class="lede">No public dataset has real US or UK bank statements with correct answers, because real statements are private. So we make our own. The code builds the answer first, then draws a PDF from it, then reads the PDF back the way production will. Each page becomes one training example whose answer is correct by construction.</p>
 
 <div class="phases" aria-label="Project phases">
-  <div class="phase"><b>0</b>Setup &amp; data check</div>
-  <div class="phase"><b>1</b>Schema &amp; utils</div>
+  <a class="phase" href="00-setup-and-data-check.html"><b>0</b>Setup &amp; data check</a>
+  <a class="phase" href="01-schema-parsers-audit.html"><b>1</b>Schema &amp; utils</a>
   <div class="phase now"><b>2</b>Data generator</div>
   <div class="phase"><b>3</b>Baselines</div>
   <div class="phase"><b>4</b>QLoRA train</div>
@@ -24,7 +25,10 @@
   <div class="phase"><b>7</b>Deploy</div>
   <div class="phase"><b>8</b>Release</div>
 </div>
+</div></header>
 
+<div class="wrap layout">
+<nav class="side" aria-label="On this page"><strong>On this page</strong>
 <ol class="toc">
   <li><a href="#why">Why synthetic, and what "real" means here</a></li>
   <li><a href="#flow">The four steps</a></li>
@@ -42,7 +46,9 @@
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
+</nav>
 
+<main>
 <!-- ───────────────────────────────────────────── -->
 <h2 id="why">1. Why synthetic, and what "real" means here</h2>
 <p>We searched for real data before building this:</p>
@@ -287,11 +293,14 @@ Daily ledger balances
   <p>A skip hides a generator bug that probably affects many other examples in subtler ways. Failing loudly forces the root cause to be fixed.</p></details>
 </div>
 
+<nav class="pager" aria-label="Phases"><a href="01-schema-parsers-audit.html">Phase 1: Schema &amp; utils</a></nav>
+
 <footer>
   Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
   Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v2</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>
+</div>
 </body>
 </html>

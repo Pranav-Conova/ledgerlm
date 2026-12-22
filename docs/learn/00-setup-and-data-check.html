@@ -4,77 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phase 0 · Setup &amp; Data Reality Check</title>
-<style>
-  :root {
-    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #6b6a66; --line: #e4e1da;
-    --card: #ffffff; --accent: #2f5d8a; --accent-soft: #e8eff6;
-    --good: #2e7d4f; --good-soft: #e7f3ec; --warn: #a35a00; --warn-soft: #fbf0e1;
-    --bad: #b3261e; --bad-soft: #fbe9e7; --code: #f3f1ec;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161615; --fg: #e9e7e2; --muted: #9b998f; --line: #2e2d2a;
-      --card: #1e1e1c; --accent: #8db7e0; --accent-soft: #1f2a35;
-      --good: #7cc79a; --good-soft: #1b2a21; --warn: #e0a35a; --warn-soft: #2c2318;
-      --bad: #ef8a80; --bad-soft: #2e1c1a; --code: #242422;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-    font: 17px/1.65 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
-  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 8px; }
-  h2 { font-size: 1.45rem; margin: 56px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
-  h3 { font-size: 1.1rem; margin: 28px 0 8px; }
-  p, li { max-width: 72ch; }
-  .lede { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
-  a { color: var(--accent); }
-  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .9em;
-    font-family: "Cascadia Code", Consolas, Menlo, monospace; }
-  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto;
-    font: 13.5px/1.5 "Cascadia Code", Consolas, Menlo, monospace; border: 1px solid var(--line); }
-  pre code { background: none; padding: 0; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 18px 0; }
-  .note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 18px 0; }
-  .good { border-left-color: var(--good); background: var(--good-soft); }
-  .warn { border-left-color: var(--warn); background: var(--warn-soft); }
-  .bad  { border-left-color: var(--bad);  background: var(--bad-soft); }
-  .note strong:first-child { display: block; margin-bottom: 4px; }
-  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: .95rem; }
-  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .toc { columns: 2; gap: 32px; padding-left: 18px; }
-  .toc li { margin: 2px 0; }
-  .phases { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin: 18px 0; }
-  .phase { border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; text-align: center;
-    font-size: .78rem; background: var(--card); line-height: 1.3; }
-  .phase b { display: block; font-size: 1rem; }
-  .phase.now { border: 2px solid var(--accent); background: var(--accent-soft); }
-  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 720px) { .twocol { grid-template-columns: 1fr; } .phases { grid-template-columns: repeat(3, 1fr); } .toc { columns: 1; } }
-  .label { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
-  .check li { list-style: none; margin-left: -18px; }
-  .check li::before { content: "☐ "; color: var(--accent); }
-  .check li.done::before { content: "☑ "; color: var(--good); }
-  .quiz details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 10px 0; background: var(--card); }
-  .quiz summary { cursor: pointer; font-weight: 600; }
-  .hl-bad { color: var(--bad); font-weight: 600; }
-  .hl-good { color: var(--good); font-weight: 600; }
-  footer { margin-top: 64px; color: var(--muted); font-size: .9rem; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
+<div class="topbar"><div class="wrap"><a class="brand" href="index.html">Learning Log</a><a class="all" href="index.html">All phases</a></div></div>
 
+<header class="hero"><div class="wrap">
 <p class="label">Learning log · Phase 0 of 8</p>
 <h1>Setup &amp; Data Reality Check</h1>
 <p class="lede">Before touching a GPU you need three things: a clean workspace, the right base model, and proof that your data is what it claims to be. The third one already caught a real problem.</p>
 
 <div class="phases" aria-label="Project phases">
   <div class="phase now"><b>0</b>Setup &amp; data check</div>
-  <div class="phase"><b>1</b>Schema &amp; utils</div>
-  <div class="phase"><b>2</b>Data generator</div>
+  <a class="phase" href="01-schema-parsers-audit.html"><b>1</b>Schema &amp; utils</a>
+  <a class="phase" href="02-synthetic-generator.html"><b>2</b>Data generator</a>
   <div class="phase"><b>3</b>Baselines</div>
   <div class="phase"><b>4</b>QLoRA train</div>
   <div class="phase"><b>5</b>Serving</div>
@@ -82,7 +25,10 @@
   <div class="phase"><b>7</b>Deploy</div>
   <div class="phase"><b>8</b>Release</div>
 </div>
+</div></header>
 
+<div class="wrap layout">
+<nav class="side" aria-label="On this page"><strong>On this page</strong>
 <ol class="toc">
   <li><a href="#why">Why Phase 0 exists</a></li>
   <li><a href="#workspace">The workspace</a></li>
@@ -99,7 +45,9 @@
   <li><a href="#quiz">Check yourself</a></li>
   <li><a href="#glossary">Glossary</a></li>
 </ol>
+</nav>
 
+<main>
 <!-- ───────────────────────────────────────────── -->
 <h2 id="why">1. Why Phase 0 exists</h2>
 <p>A fine-tuned model can only be as good as the examples it learns from. If the training answers are wrong, the model will learn to be wrong, confidently and consistently. GPU time is limited (about 30 hours a week on Kaggle), so every hour spent training on bad data is wasted.</p>
@@ -381,11 +329,14 @@ Free API tiers (Gemini especially) may use what you send to improve their produc
   <tr><td><b>Running balance</b></td><td>Account balance after each transaction. The thing our audit checks.</td></tr>
 </table>
 
+<nav class="pager" aria-label="Phases"><a class="next" href="01-schema-parsers-audit.html">Phase 1: Schema &amp; utils</a></nav>
+
 <footer>
   Files from this phase: <code>scripts/inspect_sample.py</code>, <code>scripts/audit_agami.py</code>, <code>requirements.txt</code>, <code>.gitignore</code>, <code>.env.example</code>.<br>
   Reproduce the audit: <code>.venv/Scripts/python -I scripts/audit_agami.py data/raw/agami_audit</code>
 </footer>
 
 </main>
+</div>
 </body>
 </html>
