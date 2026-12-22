@@ -9,7 +9,7 @@ Writes
 
 Every pair passes three gates or the build fails loudly:
   1. schema    target validates as StatementChunkOutput
-  2. audit     page rows reconcile from the page's opening to its closing balance
+  2. audit     rows reconcile page by page, and the last page lands on the closing balance
   3. visible   every amount and non-null balance string appears in the page text,
                so the text and target really describe the same rows
 """
@@ -32,7 +32,7 @@ class GateError(AssertionError):
 
 
 def build_statement(template: str, seed: int):
-    region, render, printed = TEMPLATES[template]
+    region, render, labels = TEMPLATES[template]
     rng = random.Random(seed)
     st = sample_statement(region, rng)
     pdf, ranges = render(st, rng)
@@ -40,18 +40,19 @@ def build_statement(template: str, seed: int):
     if len(texts) != len(ranges):
         raise GateError(f"{template}/{seed}: {len(texts)} pages extracted, {len(ranges)} expected")
 
-    # Targets hold only what the page prints: null out balances the template hides.
-    shown = printed(st.rows) if printed else [True] * len(st.rows)
-    labels = [r if s else r.model_copy(update={"running_balance": None}) for r, s in zip(st.rows, shown)]
+    # Targets hold only what the page prints, in the order it prints it.
+    targets = labels(st) if labels else st.rows
 
     pairs = []
+    carry = st.opening      # computed through rows that print no balance
     for p, ((a, b), text) in enumerate(zip(ranges, texts)):
-        rows = labels[a:b]
-        opening = st.opening if a == 0 else Decimal(str(st.rows[a - 1].running_balance))
+        rows = targets[a:b]
+        opening = carry
         target = StatementChunkOutput(transactions=rows)                       # gate 1
-        res = audit_rows(rows, opening, st.rows[b - 1].running_balance)
+        res = audit_rows(rows, opening, st.closing if b == len(targets) else None)
         if not res.reconciled:                                                  # gate 2
             raise GateError(f"{template}/{seed} p{p}: audit failed {res.mismatches[:2]} closing_ok={res.closing_ok}")
+        carry = res.last_balance
         for r in rows:                                                          # gate 3
             if fmt(r.debit or r.credit) not in text:
                 raise GateError(f"{template}/{seed} p{p}: amount {r.debit or r.credit} not in text")
@@ -70,7 +71,7 @@ def build_statement(template: str, seed: int):
         "currency": st.currency, "period": [st.period_start.isoformat(), st.period_end.isoformat()],
         "opening_balance": str(st.opening), "closing_balance": str(st.closing),
         "pages": len(ranges), "meta": st.meta,
-        "rows": [json.loads(r.model_dump_json()) for r in labels],
+        "rows": [json.loads(r.model_dump_json()) for r in targets],
     }
     return pdf, pairs, stmt
 

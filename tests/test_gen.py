@@ -8,6 +8,7 @@ import pytest
 from gen.build import build_statement
 from gen.catalog import CATALOG
 from gen.sampler import sample_statement
+from gen.templates import US_SECTIONS, us_section
 from ledgerlm.audit import audit_rows
 from ledgerlm.schema import CategoryEnum, TransactionRow
 from typing import get_args
@@ -118,15 +119,43 @@ def test_day_end_balances_only():
     assert nulls > 50
 
 
-def test_null_balance_pages_chain_through_audit():
+@pytest.mark.parametrize("template", ["uk_calderbrook", "us_larkmoor"])
+def test_null_balance_pages_chain_through_audit(template):
     for seed in range(8):
-        _, pairs, stmt = build_statement("uk_calderbrook", seed)
+        _, pairs, stmt = build_statement(template, seed)
         carry = Decimal(stmt["opening_balance"])
         for p in pairs:
             assert Decimal(p["opening_balance"]) == carry
             rows = [TransactionRow(**r) for r in p["target"]["transactions"]]
             carry = audit_rows(rows, carry).last_balance
         assert carry == Decimal(stmt["closing_balance"])
+
+
+def test_sectioned_statement_rows_sit_under_their_heading():
+    unsigned = 0
+    for seed in range(12):
+        _, pairs, stmt = build_statement("us_larkmoor", seed)
+        original = sample_statement("US", random.Random(seed)).rows
+        key = lambda r: (r["date"], r["raw_narration"], r["debit"], r["credit"])
+        assert sorted(map(key, stmt["rows"])) == sorted(key(r.model_dump()) for r in original)
+        assert all(r["running_balance"] is None for r in stmt["rows"])
+
+        for p in pairs:
+            # read the page as a person would: heading -> direction of the rows under it
+            section, seen = None, []
+            for ln in p["input"].splitlines():
+                name = ln.strip().removesuffix(" - continued")
+                if name in US_SECTIONS:
+                    section = US_SECTIONS.index(name)
+                elif name == "Daily ledger balances":
+                    break
+                elif section is not None and (m := re.match(r"\s*(\d\d)/(\d\d)/(\d\d) .* (-?)([\d,]+\.\d\d)$", ln)):
+                    mo, d, y, sign, amt = m.groups()
+                    seen.append((section, f"20{y}-{mo}-{d}", float(amt.replace(",", ""))))
+                    unsigned += section > 0 and not sign
+            want = [TransactionRow(**r) for r in p["target"]["transactions"]]
+            assert seen == [(us_section(r), r.date, r.debit or r.credit) for r in want]
+    assert unsigned > 0         # some statements give direction by heading only
 
 
 def test_overdraft_stays_shallow():

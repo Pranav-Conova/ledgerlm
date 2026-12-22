@@ -3,7 +3,8 @@
 Each template paginates the rows itself, so we know exactly which rows land on
 which page. That makes page = training chunk, with a perfect text/target match.
 
-Banks are fictional ("Harborview Bank", "Northgate Bank", "Calderbrook Bank"); layouts follow common
+Banks are fictional ("Harborview Bank", "Northgate Bank", "Calderbrook Bank",
+"Larkmoor Bank"); layouts follow common
 US/UK conventions, not any one bank's design.
 
 Quirks covered:
@@ -18,6 +19,11 @@ Quirks covered:
                  target elsewhere), "12 Mar" dates with the year only in the
                  period header, type code inside the details column, reference
                  on its own line, overdrawn balances printed as "123.45 D".
+  us_larkmoor    rows grouped into sections (deposits, withdrawals, checks,
+                 fees), so not in date order overall; no balance on any row;
+                 MM/DD/YY dates; in half the statements debits carry no minus
+                 sign, so only the section heading gives the direction; section
+                 totals and a daily balance table that are not transactions.
 """
 import html
 import io
@@ -262,15 +268,106 @@ def uk_calderbrook(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple
             first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
 
 
+def day_end_labels(st: Statement) -> List[TransactionRow]:
+    return [r if show else _no_balance(r) for r, show in zip(st.rows, day_end_only(st.rows))]
+
+
+def _no_balance(r: TransactionRow) -> TransactionRow:
+    return r.model_copy(update={"running_balance": None})
+
+
+# ------------------------------------------------- US template, by section
+
+US_SECTIONS = ["Deposits and other credits", "Withdrawals and other debits", "Checks", "Service fees"]
+
+
+def us_section(r: TransactionRow) -> int:
+    """Index into US_SECTIONS."""
+    if r.credit:
+        return 0
+    if r.payment_mode == "CHECK":
+        return 2
+    return 3 if r.category == "Bank_Fees" else 1
+
+
+def section_labels(st: Statement) -> List[TransactionRow]:
+    """Rows in printed order: by section, by date inside each. No balances."""
+    return [_no_balance(r) for r in sorted(st.rows, key=us_section)]   # sort is stable
+
+
+def us_larkmoor(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = section_labels(st)
+    secs = [us_section(r) for r in rows]
+    font = rng.choice(["sans-serif", "serif"])
+    size = rng.choice([8, 8.5, 9])
+    minus = rng.choice(["-", ""])                 # sign on debits, one style per statement
+    first_cap, cap = rng.randint(8, 14), rng.randint(16, 25)
+    long = lambda d: f"{d.strftime('%B')} {d.day}, {d.year}"
+    mdy = lambda iso: f"{iso[5:7]}/{iso[8:10]}/{iso[2:4]}"
+    totals = [sum((Decimal(str(r.debit or r.credit)) for r, s in zip(rows, secs) if s == k), Decimal(0))
+              for k in range(len(US_SECTIONS))]
+    signed = lambda k, x: ("" if k == 0 or not x else minus) + fmt(x)
+
+    # daily balances come from the date-ordered rows, three date/balance pairs a line
+    daily = [(mdy(r.date), fmt(r.running_balance))
+             for r, last in zip(st.rows, day_end_only(st.rows)) if last]
+    dt = ["<p><b>Daily ledger balances</b></p><table><tr>"
+          + '<th style="width:14%">Date</th><th class="r" style="width:19%">Balance ($)</th>' * 3 + "</tr>"]
+    for i in range(0, len(daily), 3):
+        cells = daily[i:i + 3] + [("", "")] * (3 - len(daily[i:i + 3]))
+        dt.append("<tr>" + "".join(f'<td>{d}</td><td class="r">{b}</td>' for d, b in cells) + "</tr>")
+    daily_html = "".join(dt) + "</table>"
+
+    while True:
+        ranges = paginate(len(rows), first_cap, cap)
+        out = []
+        for p, (a, b) in enumerate(ranges):
+            h = [f'<p><span class="bank">Larkmoor Bank</span><br>{e(st.holder.upper())} &nbsp; Account # {st.account_no} '
+                 f'&nbsp; {e(long(st.period_start))} to {e(long(st.period_end))}<br>'
+                 f'<span class="small">Page {p + 1} of {len(ranges)}</span></p>']
+            if p == 0:
+                h.append("<p>" + "<br>".join(e(x.upper()) for x in st.address) + "</p>")
+                h.append('<p><b>Account summary</b> &nbsp; Larkmoor Everyday Checking</p><table>'
+                         f'<tr><td>Beginning balance on {e(long(st.period_start))}</td><td class="r">{fmt(st.opening, "$")}</td></tr>'
+                         + "".join(f'<tr><td>{name}</td><td class="r">{signed(k, totals[k])}</td></tr>'
+                                   for k, name in enumerate(US_SECTIONS))
+                         + f'<tr><td>Ending balance on {e(long(st.period_end))}</td><td class="r">{fmt(st.closing, "$")}</td></tr></table>')
+            for k, name in enumerate(US_SECTIONS):
+                idx = [i for i in range(a, b) if secs[i] == k]
+                if not idx:
+                    continue
+                cont = " - continued" if idx[0] > 0 and secs[idx[0] - 1] == k else ""
+                t = [f"<p><b>{name}{cont}</b></p>",
+                     '<table><tr><th style="width:12%">Date</th><th style="width:70%">Description</th>'
+                     '<th class="r" style="width:18%">Amount</th></tr>']
+                for i in idx:
+                    t.append(f'<tr><td>{mdy(rows[i].date)}</td><td>{e(rows[i].raw_narration)}</td>'
+                             f'<td class="r">{signed(k, rows[i].debit or rows[i].credit)}</td></tr>')
+                if idx[-1] == len(rows) - 1 or secs[idx[-1] + 1] != k:
+                    t.append(f'<tr><td colspan="2"><b>Total {name[0].lower() + name[1:]}</b></td>'
+                             f'<td class="r">{signed(k, totals[k])}</td></tr>')
+                h.append("".join(t) + "</table>")
+            if p == len(ranges) - 1:
+                h.append(daily_html)
+            h.append('<p class="small">Larkmoor Bank, N.A. Member FDIC. This is a synthetic document for testing.</p>')
+            out.append("".join(h))
+        try:
+            return render_pages(out, _css(font, size), "letter"), ranges
+        except OverflowError:
+            first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
+
+
 class Template(NamedTuple):
     region: str
     render: Callable
-    # Which rows print a balance; None = all. Unprinted ones are null in the target.
-    printed: Optional[Callable[[Sequence[TransactionRow]], List[bool]]] = None
+    # Target rows in printed order, with balances the page does not print set to
+    # null. None = the statement's own rows, every balance printed.
+    labels: Optional[Callable[[Statement], List[TransactionRow]]] = None
 
 
 TEMPLATES: Dict[str, Template] = {
     "us_harborview": Template("US", us_harborview),
     "uk_northgate": Template("UK", uk_northgate),
-    "uk_calderbrook": Template("UK", uk_calderbrook, day_end_only),
+    "uk_calderbrook": Template("UK", uk_calderbrook, day_end_labels),
+    "us_larkmoor": Template("US", us_larkmoor, section_labels),
 }
