@@ -37,6 +37,7 @@
   <li><a href="#gates">Step 4: three gates</a></li>
   <li><a href="#bugs">Bugs we caught by looking</a></li>
   <li><a href="#numbers">What we built</a></li>
+  <li><a href="#nulls">Template 3: when the bank hides the balance</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -177,8 +178,8 @@ The same <code>page_text()</code> runs on synthetic PDFs now and on customers' P
 <table>
   <tr><th>Gate</th><th>Checks</th><th>Catches</th></tr>
   <tr><td>1. schema</td><td>Target validates as <code>StatementChunkOutput</code></td><td>Bad enum, impossible date, debit and credit both set</td></tr>
-  <tr><td>2. audit</td><td>Page rows reconcile from the page's opening balance</td><td>Arithmetic bugs in the generator</td></tr>
-  <tr><td>3. visible</td><td>Every row's printed balance string appears in the page text</td><td>Text and target out of step: rows on the wrong page, a row cut off, a template that hid a row</td></tr>
+  <tr><td>2. audit</td><td>Page rows reconcile from the page's opening balance to its closing balance</td><td>Arithmetic bugs in the generator</td></tr>
+  <tr><td>3. visible</td><td>Every row's amount and printed balance appear in the page text</td><td>Text and target out of step: rows on the wrong page, a row cut off, a template that hid a row</td></tr>
 </table>
 <p>Gate 3 is the important one. Gates 1 and 2 only check the answer. Gate 3 checks that the <b>question and the answer describe the same rows</b>, which no schema can check.</p>
 
@@ -206,16 +207,45 @@ CHECK 48   WIRE 9   CHAPS 8</code></pre>
 <p>Card lines are ~70%, close to real current accounts. But WIRE and CHAPS have under 10 examples each, which is too few for the model to learn them reliably. We'll boost rare classes when we build the final training mix rather than distort single statements.</p>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">12. Known gaps (next steps of this phase)</h2>
+<h2 id="nulls">12. Template 3: when the bank hides the balance</h2>
+<p>Many banks don't print a balance on every row. <code>uk_calderbrook</code> prints one only on the <b>last row of each day</b>. This is part of a real generated page (<code>uk_calderbrook-000000-p2</code>):</p>
+<pre><code> 22 Jul             VIS CARD PAYMENT TO                           13.12
+                    SAINSBURYS S/MKTS ON 20 JUL
+                    VIS CARD PAYMENT TO                           17.53
+                    WAITROSE ON 22 JUL
+                    DEB CARD PAYMENT TO ODEON                     14.21                                  118.93
+                    CINEMAS ON 20 JUL
+ 23 Jul             ))) CARD PAYMENT TO GREGGS                     2.31
+                    ON 21 JUL
+                    DEB CARD PAYMENT TO M&amp;S                       25.71
+                    SIMPLY FOOD ON 21 JUL
+                    BALANCE CARRIED FORWARD                                                               90.91</code></pre>
+<p>The target for the Waitrose row says <code>"running_balance": null</code>. We could compute the number, but the rule from section 4 applies: <b>the label may only contain what the input contains</b>. If we trained on computed balances, the model would learn to do arithmetic and present the result as something it read.</p>
+<p>The page also ends in the middle of 23 July. The M&amp;S row is last on the page but not last of its day, so it is <code>null</code> too. The 90.91 belongs to the "carried forward" line, which is not a transaction.</p>
+<h3>Can we still check the arithmetic?</h3>
+<p>Yes. The audit carries its computed balance through the null rows, and the next printed balance checks all of them at once. For 22 July, one printed <code>118.93</code> checks three amounts. The cost is precision: a mismatch tells you <i>which day</i> is wrong, not which row.</p>
+<h3>The gates needed fixing too</h3>
+<table>
+  <tr><th>Gate</th><th>Gap that nulls opened</th><th>Fix</th></tr>
+  <tr><td>2. audit</td><td>Null rows at the end of a page were never compared with anything</td><td>The page must also reach its true closing balance</td></tr>
+  <tr><td>3. visible</td><td>It looked only for balances, so a null row could vanish from the page unnoticed</td><td>Every row's amount must be in the text as well</td></tr>
+</table>
+<p>A test also counts the money strings in each table, so a balance printed where the target says <code>null</code> fails.</p>
+<p>Build <code>data/synthetic/v1</code>: 100 statements for each of 3 templates → <b>300 statements, 945 pages, 12,770 rows</b>. In the new template 1,997 of 4,165 rows have a null balance, and 91 of 303 pages end mid-day.</p>
+<div class="note warn"><strong>Same seed, same transactions</strong>
+Seed 0 gives <code>uk_northgate</code> and <code>uk_calderbrook</code> the same month, drawn two ways. When we split train and test, we must split by seed, or test answers will leak into training.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">13. Known gaps (next steps of this phase)</h2>
 <ul>
-  <li><b>Only 2 templates.</b> The model could memorise two layouts. Target: 8–12, plus one held-out template used only for testing.</li>
-  <li><b>No statements without per-row balances.</b> Many US banks (and HSBC UK, which prints the balance only at end of day) don't print a balance on every row. Our schema needs <code>running_balance</code> on every row, so supporting them needs a schema decision first.</li>
+  <li><b>Only 3 templates.</b> The model could memorise three layouts. Target: 8–12, plus one held-out template used only for testing.</li>
+  <li><b>No US template without per-row balances.</b> The UK end-of-day style is covered in section 12. US layouts that list deposits and withdrawals in separate sections are not.</li>
   <li><b>No scanned/OCR noise</b> yet: everything is born-digital text.</li>
   <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">13. Check yourself</h2>
+<h2 id="quiz">14. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -231,7 +261,7 @@ CHECK 48   WIRE 9   CHAPS 8</code></pre>
 
 <footer>
   Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v0</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v1</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>

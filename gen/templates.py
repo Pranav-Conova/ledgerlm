@@ -3,7 +3,7 @@
 Each template paginates the rows itself, so we know exactly which rows land on
 which page. That makes page = training chunk, with a perfect text/target match.
 
-Banks are fictional ("Harborview Bank", "Northgate Bank"); layouts follow common
+Banks are fictional ("Harborview Bank", "Northgate Bank", "Calderbrook Bank"); layouts follow common
 US/UK conventions, not any one bank's design.
 
 Quirks covered:
@@ -14,15 +14,21 @@ Quirks covered:
                  separate Type column (DD, SO, FPO, VIS...), Paid out / Paid in
                  columns, BALANCE BROUGHT/CARRIED FORWARD rows, overdrawn
                  balances printed as "123.45 OD".
+  uk_calderbrook balance printed only on the last row of each day (null in the
+                 target elsewhere), "12 Mar" dates with the year only in the
+                 period header, type code inside the details column, reference
+                 on its own line, overdrawn balances printed as "123.45 D".
 """
 import html
 import io
 import random
 from datetime import date
 from decimal import Decimal
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import pymupdf
+
+from ledgerlm.schema import TransactionRow
 
 from .sampler import Statement
 
@@ -194,7 +200,77 @@ def uk_northgate(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[i
             first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
 
 
-TEMPLATES: Dict[str, Tuple[str, Callable]] = {
-    "us_harborview": ("US", us_harborview),
-    "uk_northgate": ("UK", uk_northgate),
+def day_end_only(rows: Sequence[TransactionRow]) -> List[bool]:
+    """True for the last row of each date: the only rows that print a balance."""
+    return [i == len(rows) - 1 or rows[i + 1].date != r.date for i, r in enumerate(rows)]
+
+
+def uk_calderbrook(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = st.rows
+    printed = day_end_only(rows)
+    font = rng.choice(["sans-serif", "serif"])
+    size = rng.choice([8, 8.5, 9])
+    first_cap, cap = rng.randint(8, 14), rng.randint(16, 25)
+    bal = lambda x: fmt(abs(Decimal(str(x)))) + (" D" if x < 0 else "")
+    s, t_ = st.period_start, st.period_end
+    period = f"{s.day} {s.strftime('%B')} to {t_.day} {t_.strftime('%B %Y')}"
+    paid_in = sum(Decimal(str(r.credit)) for r in rows)
+    paid_out = sum(Decimal(str(r.debit)) for r in rows)
+
+    while True:
+        ranges = paginate(len(rows), first_cap, cap)
+        out = []
+        for p, (a, b) in enumerate(ranges):
+            bf = st.opening if a == 0 else rows[a - 1].running_balance
+            h = ['<p><span class="bank">Calderbrook Bank</span></p>',
+                 f'<p><b>Your Statement</b><br>{e(period)}<br>'
+                 f'Account name {e(st.holder)} &nbsp; Sortcode {st.sort_code} &nbsp; Account number {st.account_no}<br>'
+                 f'<span class="small">Sheet {p + 1} of {len(ranges)}</span></p>']
+            if p == 0:
+                h.append(f'<p>{e(st.holder)}<br>' + "<br>".join(e(x) for x in st.address) + "</p>")
+                h.append('<p><b>Account Summary</b></p><table>'
+                         f'<tr><td>Opening Balance</td><td class="r">{bal(st.opening)}</td></tr>'
+                         f'<tr><td>Payments In</td><td class="r">{fmt(paid_in)}</td></tr>'
+                         f'<tr><td>Payments Out</td><td class="r">{fmt(paid_out)}</td></tr>'
+                         f'<tr><td>Closing Balance</td><td class="r">{bal(st.closing)}</td></tr></table>')
+            t = ['<table><tr><th style="width:10%">Date</th><th style="width:51%">Payment type and details</th>'
+                 '<th class="r" style="width:13%">Paid out</th><th class="r" style="width:13%">Paid in</th>'
+                 '<th class="r" style="width:13%">Balance</th></tr>',
+                 f'<tr><td></td><td>BALANCE BROUGHT FORWARD</td><td></td><td></td><td class="r">{bal(bf)}</td></tr>']
+            prev_date = None
+            for r, show in zip(rows[a:b], printed[a:b]):
+                d = date.fromisoformat(r.date)
+                shown = f"{d.day:02d} {d.strftime('%b')}" if r.date != prev_date else ""
+                prev_date = r.date
+                details = e(r.raw_narration)
+                ref = r.reference_id
+                if ref and details.endswith(" " + ref):      # reference on its own line
+                    details = details[:-len(ref) - 1] + "<br>" + ref
+                t.append(f'<tr><td>{shown}</td><td>{details}</td>'
+                         f'<td class="r">{fmt(r.debit) if r.debit else ""}</td>'
+                         f'<td class="r">{fmt(r.credit) if r.credit else ""}</td>'
+                         f'<td class="r">{bal(r.running_balance) if show else ""}</td></tr>')
+            t.append(f'<tr><td></td><td>BALANCE CARRIED FORWARD</td><td></td><td></td>'
+                     f'<td class="r">{bal(rows[b - 1].running_balance)}</td></tr></table>')
+            h.append("".join(t))
+            h.append('<p class="small">Calderbrook Bank plc. Synthetic document for testing. '
+                     'D after a balance means the account is overdrawn.</p>')
+            out.append("".join(h))
+        try:
+            return render_pages(out, _css(font, size), "a4"), ranges
+        except OverflowError:
+            first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
+
+
+class Template(NamedTuple):
+    region: str
+    render: Callable
+    # Which rows print a balance; None = all. Unprinted ones are null in the target.
+    printed: Optional[Callable[[Sequence[TransactionRow]], List[bool]]] = None
+
+
+TEMPLATES: Dict[str, Template] = {
+    "us_harborview": Template("US", us_harborview),
+    "uk_northgate": Template("UK", uk_northgate),
+    "uk_calderbrook": Template("UK", uk_calderbrook, day_end_only),
 }

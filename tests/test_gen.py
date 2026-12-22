@@ -9,7 +9,7 @@ from gen.build import build_statement
 from gen.catalog import CATALOG
 from gen.sampler import sample_statement
 from ledgerlm.audit import audit_rows
-from ledgerlm.schema import CategoryEnum
+from ledgerlm.schema import CategoryEnum, TransactionRow
 from typing import get_args
 
 CATS = set(get_args(CategoryEnum))
@@ -94,6 +94,39 @@ def test_uk_blank_repeat_dates():
         days = [r["date"] for r in rows]
         printed = [ln for ln in p["input"].splitlines() if re.match(r"\s*\d\d [A-Z][a-z]{2} \d\d ", ln)]
         assert len(printed) == len(set(days))   # one printed date per distinct day
+
+
+def test_day_end_balances_only():
+    nulls = 0
+    for seed in range(8):
+        _, pairs, stmt = build_statement("uk_calderbrook", seed)
+        rows = stmt["rows"]
+        for i, r in enumerate(rows):
+            day_end = i == len(rows) - 1 or rows[i + 1]["date"] != r["date"]
+            assert (r["running_balance"] is not None) == day_end
+        nulls += sum(r["running_balance"] is None for r in rows)
+        assert sum((p["target"]["transactions"] for p in pairs), []) == rows
+
+        for p in pairs:
+            assert stmt["period"][0][:4] in p["input"]      # year is only in the header
+            # money strings in the table = brought fwd + carried fwd + one amount
+            # per row + one balance per non-null row. A leaked balance adds one.
+            table = p["input"].split("BALANCE BROUGHT")[1]
+            money = re.findall(r"\d[\d,]*\.\d\d\b", table)
+            page = p["target"]["transactions"]
+            assert len(money) == 2 + len(page) + sum(r["running_balance"] is not None for r in page)
+    assert nulls > 50
+
+
+def test_null_balance_pages_chain_through_audit():
+    for seed in range(8):
+        _, pairs, stmt = build_statement("uk_calderbrook", seed)
+        carry = Decimal(stmt["opening_balance"])
+        for p in pairs:
+            assert Decimal(p["opening_balance"]) == carry
+            rows = [TransactionRow(**r) for r in p["target"]["transactions"]]
+            carry = audit_rows(rows, carry).last_balance
+        assert carry == Decimal(stmt["closing_balance"])
 
 
 def test_overdraft_stays_shallow():
