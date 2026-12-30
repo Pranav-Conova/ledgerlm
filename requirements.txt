@@ -6,3 +6,4 @@ python-dotenv
 pytest
 pandas
 pyarrow
+tokenizers>=1.0

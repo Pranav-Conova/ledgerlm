@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress so far · Bank Statement SLM</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .phase.done { background: var(--good-soft); border-color: var(--good); }
+  .phase small { display: block; color: var(--muted); font-size: .72rem; }
+  .status { white-space: nowrap; font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  #demo input { width: 7.5em; font: inherit; text-align: right; padding: 4px 6px; color: var(--fg);
+    background: var(--bg); border: 1px solid var(--muted); border-radius: 6px; }
+  #demo button { font: inherit; padding: 6px 14px; margin: 0 8px 8px 0; border-radius: 6px; cursor: pointer;
+    color: var(--fg); background: var(--bg); border: 1px solid var(--muted); }
+  #demo tr.wrong td { background: var(--bad-soft); }
+  #demo table { min-width: 620px; }
+  #verdict { font-weight: 600; margin-bottom: 0; }
+  @media (max-width: 720px) { main { padding: 32px 16px 64px; } }
+</style>
+</head>
+<body>
+<main>
+
+<p class="label">Progress report · 24 December 2026 · <a href="index.html">all phases</a></p>
+<h1>Where the project stands</h1>
+<p class="lede">We are teaching a small AI model to read bank statement PDFs and turn them into a clean table. So far we have built the lesson material and the marking system. The model itself has not been trained yet.</p>
+
+<div class="phases" aria-label="Project phases">
+  <div class="phase done"><b>0</b>Setup &amp; data check<small>done</small></div>
+  <div class="phase done"><b>1</b>Schema &amp; utils<small>done</small></div>
+  <div class="phase now"><b>2</b>Data generator<small>in progress</small></div>
+  <div class="phase"><b>3</b>Baselines<small>to do</small></div>
+  <div class="phase"><b>4</b>QLoRA train<small>to do</small></div>
+  <div class="phase"><b>5</b>Serving<small>to do</small></div>
+  <div class="phase"><b>6</b>Pipeline<small>to do</small></div>
+  <div class="phase"><b>7</b>Deploy<small>to do</small></div>
+  <div class="phase"><b>8</b>Release<small>to do</small></div>
+</div>
+
+<ol class="toc">
+  <li><a href="#goal">What we are building</a></li>
+  <li><a href="#idea">The whole plan as a story</a></li>
+  <li><a href="#p0">Phase 0: checking the ground</a></li>
+  <li><a href="#p1">Phase 1: defining a right answer</a></li>
+  <li><a href="#try">Try the balance check yourself</a></li>
+  <li><a href="#p2">Phase 2: making practice material</a></li>
+  <li><a href="#changed">Decisions that changed the plan</a></li>
+  <li><a href="#not">What we don't know yet</a></li>
+  <li><a href="#next">What happens next</a></li>
+  <li><a href="#words">Words worth knowing</a></li>
+</ol>
+
+<h2 id="goal">1. What we are building</h2>
+<p>Bookkeepers and lenders receive bank statements as PDFs. They need the transactions in a table they can sort, add up and check. Typing them in is slow. Sending them to a large online AI costs money per page, and it means handing private bank data to another company.</p>
+<p>Our answer is a <b>small AI model that does only this job</b> and can run on a machine you control. Here is one real line from our practice data, before and after:</p>
+<pre><code>What the PDF text says
+ 24 Jan 25   BGC   BRIGHTWATER COUNCIL            3,130.14     8,353.14
+                   PAYROLL</code></pre>
+<div class="scroll"><table>
+  <tr><th>Date</th><th>Who</th><th>How it was paid</th><th class="num">Money in</th><th class="num">Balance</th><th>Category</th></tr>
+  <tr><td>2025-01-24</td><td>Brightwater Council</td><td>BACS (UK bank transfer)</td><td class="num">3,130.14</td><td class="num">8,353.14</td><td>Salary</td></tr>
+</table></div>
+<p>A person does this without thinking: "BGC" is a type of bank transfer, "PAYROLL" means salary, and the second line belongs to the first. The model has to learn all of that.</p>
+
+<h2 id="idea">2. The whole plan as a story</h2>
+<p>Think of the model as a <b>new trainee bookkeeper</b>. They can already read and write, but they have never seen a bank statement. Every phase is a step in training them:</p>
+<div class="scroll"><table>
+  <tr><th>Phase</th><th>In the story</th><th>In the project</th><th>Status</th></tr>
+  <tr><td>0</td><td>Set up the desk and check the textbooks</td><td>Tools, model choice, dataset checks</td><td class="status hl-good">Done</td></tr>
+  <tr><td>1</td><td>Agree what a correct answer looks like</td><td>Answer format, number and date readers, balance check</td><td class="status hl-good">Done</td></tr>
+  <tr><td>2</td><td>Write practice exercises with an answer key</td><td>Generator that makes fake statements and their answers</td><td class="status">In progress</td></tr>
+  <tr><td>3</td><td>Test them before any training</td><td>Score untrained models, so we can prove training helped</td><td class="status">To do</td></tr>
+  <tr><td>4</td><td>Study</td><td>Fine-tune the model on a free Kaggle GPU</td><td class="status">To do</td></tr>
+  <tr><td>5</td><td>Make them fill in the form, with no free writing</td><td>Force every answer into our exact format</td><td class="status">To do</td></tr>
+  <tr><td>6</td><td>Put them to work, with a checker</td><td>PDF in, checked spreadsheet out</td><td class="status">To do</td></tr>
+  <tr><td>7</td><td>Open the office</td><td>Put it online</td><td class="status">To do</td></tr>
+  <tr><td>8</td><td>Show the results</td><td>Publish the work and the scores</td><td class="status">To do</td></tr>
+</table></div>
+
+<h2 id="p0">3. Phase 0: checking the ground <span class="hl-good">(done)</span></h2>
+<h3>We picked the model</h3>
+<p>We chose <b>Qwen3-4B-Instruct-2507</b>. It is free for commercial use and small enough to train on Kaggle's free 16 GB graphics card. Your own PC has a 4 GB card, which is too small for training, so it handles everything else.</p>
+<h3>We found that a ready-made dataset was wrong</h3>
+<p>We had planned to learn from a public set of Indian bank statements. First we checked its arithmetic, using a rule every statement must follow:</p>
+<pre><code>previous balance − money out + money in = new balance</code></pre>
+<div class="note bad"><strong>None of the 40 statements we checked added up</strong>
+747 of 6,458 rows (11.6%) had a wrong balance. It is like finding mistakes in a textbook's answer key. We stopped treating it as a source of correct answers.</div>
+<p>This is the main reason we make our own practice data.</p>
+<p><a href="00-setup-and-data-check.html">Read the full Phase 0 lesson</a></p>
+
+<h2 id="p1">4. Phase 1: defining a right answer <span class="hl-good">(done)</span></h2>
+<p>You cannot teach or mark someone until you agree what "correct" means. We built three tools:</p>
+<div class="scroll"><table>
+  <tr><th>Tool</th><th>What it does</th><th>Example</th></tr>
+  <tr><td><b>The form</b><br><code>schema.py</code></td><td>Lists the 10 boxes to fill in for each transaction, and what is allowed in each</td><td>31 February is rejected. So is a row with money both in and out.</td></tr>
+  <tr><td><b>The reader</b><br><code>parsing.py</code></td><td>Turns messy numbers and dates into one standard form</td><td><code>450.00 Dr</code> becomes <code>-450.00</code></td></tr>
+  <tr><td><b>The checker</b><br><code>audit.py</code></td><td>Tests whether the balances add up</td><td>Try it in the next section</td></tr>
+</table></div>
+<p><a href="01-schema-parsers-audit.html">Read the full Phase 1 lesson</a></p>
+
+<h2 id="try">5. Try the balance check yourself</h2>
+<p>These are five real rows from a statement we generated. The page starts with a balance of <b>£5,238.56</b>. Change any amount, as if the model had misread a digit, and see what happens.</p>
+<div class="card" id="demo">
+  <button type="button" id="break">Misread one digit</button><button type="button" id="reset">Reset</button>
+  <div class="scroll"><table>
+    <thead><tr><th>Who</th><th>Direction</th><th class="num">Amount (£)</th><th class="num">Should be</th><th class="num">Printed balance</th><th>Check</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p id="verdict" role="status"></p>
+</div>
+<p>The checker finds the mistake <b>without knowing the right answer</b>. That is why it matters so much: with a real customer's statement there is no answer key, but the balances still have to add up.</p>
+<div class="note warn"><strong>What it can't catch</strong>
+It only checks money. A wrong shop name, date or category still passes. When a bank prints fewer balances, it can say something is wrong but not exactly which row.</div>
+
+<h2 id="p2">6. Phase 2: making practice material <span class="status">(in progress)</span></h2>
+<p>Real statements are private, so we make fake ones. The trick is to <b>write the answer first</b>:</p>
+<ol>
+  <li><b>Invent a month of transactions.</b> Salary, rent, groceries and so on. We know every correct answer because we made it up.</li>
+  <li><b>Draw it as a PDF</b> that looks like a bank statement.</li>
+  <li><b>Read the text back out of the PDF</b>, with the same code we will use on real customers' files.</li>
+  <li><b>Check it, then save the pair:</b> messy text as the question, our original list as the answer.</li>
+</ol>
+<p>Each page becomes one exercise. If a single page fails a check, the whole build stops, so a bad exercise can't slip in quietly.</p>
+
+<h3>The four statement styles so far</h3>
+<p>The banks are invented. Each style teaches a different difficulty:</p>
+<div class="scroll"><table>
+  <tr><th>Style</th><th>What makes it tricky</th></tr>
+  <tr><td><b>Harborview</b> (US)</td><td>Dates like <code>05/01</code> have no year. It must be found at the top of the page.</td></tr>
+  <tr><td><b>Northgate</b> (UK)</td><td>The date is printed once per day. The rows below it leave the date blank.</td></tr>
+  <tr><td><b>Calderbrook</b> (UK)</td><td>The balance appears only on the last row of each day.</td></tr>
+  <tr><td><b>Larkmoor</b> (US)</td><td>Rows are grouped into deposits, withdrawals and so on. Often only the heading tells you if money went in or out.</td></tr>
+</table></div>
+
+<h3>How much we have</h3>
+<div class="scroll"><table>
+  <tr><th>Latest build (v2)</th><th class="num">Count</th></tr>
+  <tr><td>Fake statements</td><td class="num">400</td></tr>
+  <tr><td>Pages, which are the exercises</td><td class="num">1,281</td></tr>
+  <tr><td>Transaction rows</td><td class="num">17,210</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">101 of 101</td></tr>
+</table></div>
+<div class="note"><strong>The variety is smaller than 17,210 sounds</strong>
+Both US styles draw the same invented months, and so do both UK styles. That leaves 8,605 generated transactions, each shown in two layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
+
+<h3>The most important lesson: never teach guessing</h3>
+<p>An early exercise showed <code>O SHAH</code>, and our answer key said "Olivia Shah". The model could only get that right by inventing a first name. In a finance tool that habit is dangerous.</p>
+<p>So we set a rule: <b>the answer may only contain what the page shows</b>. The answer is now "O Shah". For the same reason, when a bank prints no balance on a row, the correct answer is "not printed", even though we could calculate it.</p>
+<p><a href="02-synthetic-generator.html">Read the full Phase 2 lesson</a></p>
+
+<h2 id="changed">7. Decisions that changed the plan</h2>
+<div class="scroll"><table>
+  <tr><th>First plan</th><th>Now</th><th>Why</th></tr>
+  <tr><td>Indian statements</td><td>US and UK first</td><td>You chose the markets more likely to pay</td></tr>
+  <tr><td>Qwen2.5, 7B or 3B</td><td>Qwen3, 4B</td><td>The 3B licence bans commercial use, and 7B is slow on the free GPU</td></tr>
+  <tr><td>Learn from public datasets</td><td>Make our own</td><td>The public answers were wrong or incomplete</td></tr>
+  <tr><td>Every row must have a balance</td><td>A balance may be "not printed"</td><td>Many real banks don't print one on every row</td></tr>
+</table></div>
+
+<h2 id="not">8. What we don't know yet</h2>
+<div class="note warn"><strong>There is no accuracy score yet</strong>
+The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
+<ul>
+  <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us.</li>
+  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 1,280 of 1,281 fit in the planned 4,096 word-pieces, and the longest needs 4,363. Real pages can be longer than ours, so we need some spare room.</li>
+  <li><b>Can it read scans?</b> Every practice PDF so far has clean digital text. We have no scanned or photographed pages.</li>
+</ul>
+
+<h2 id="next">9. What happens next</h2>
+<h3>To finish Phase 2</h3>
+<ul class="check">
+  <li class="done">Build the generator and its checks</li>
+  <li class="done">Make four statement styles</li>
+  <li class="done">Measure page length with the model's own word-piece counter</li>
+  <li>Grow to 8–12 styles, plus one kept secret for testing only</li>
+  <li>Add pages with no transactions, where the right answer is an empty list</li>
+  <li>Add more rare payment types: WIRE has only 18 examples and CHAPS only 16</li>
+  <li>Add scan-like noise</li>
+  <li>Write answers by hand for 5 outside sample PDFs, to use as a fair exam</li>
+</ul>
+<h3>Something only you can do</h3>
+<p>Download the <b>MoneyData</b> dataset from Mendeley Data (search for <code>dnxtg6n4rv</code>) in your browser and put it in <code>data/raw/moneydata</code>. That folder is empty because the site blocks automatic downloads. It holds one real person's anonymised transactions, so it is useful as a reality check.</p>
+<h3>Then Phase 3</h3>
+<p>We give the exam to models that have had no training from us. Their scores are the "before" picture. Without one, we could never show that our training made a difference.</p>
+
+<h2 id="words">10. Words worth knowing</h2>
+<div class="scroll"><table>
+  <tr><th>Word</th><th>Plain meaning</th></tr>
+  <tr><td>Small language model (SLM)</td><td>A smaller cousin of the AI behind chatbots, cheap enough to run yourself</td></tr>
+  <tr><td>Fine-tuning</td><td>Extra training that teaches an existing model one specific job</td></tr>
+  <tr><td>QLoRA</td><td>A memory-saving way to fine-tune: compress the model, freeze it, and train a small add-on</td></tr>
+  <tr><td>Synthetic data</td><td>Made-up examples that look like the real thing</td></tr>
+  <tr><td>Schema</td><td>The form every answer must fit</td></tr>
+  <tr><td>Token</td><td>A word or piece of a word. Models read and write in these</td></tr>
+  <tr><td>Baseline</td><td>The "before" score we compare against</td></tr>
+  <tr><td>Reconcile</td><td>To check that the balances add up</td></tr>
+</table></div>
+
+<footer>
+  Counts come from <code>data/synthetic/v2</code>. Tests were run on 24 December 2026 and page lengths measured on 26 December 2026.<br>
+  Run the tests: <code>.venv/Scripts/python -m pytest</code>
+</footer>
+
+</main>
+<script>
+(function () {
+  // Whole pence, so the arithmetic is exact. Rows: uk_northgate-000025-p2.
+  var OPENING = 523856;
+  var DATA = [
+    ["Netflix", -1, 1556, 522300],
+    ["Brightwater Council (salary)", 1, 313014, 835314],
+    ["BP", -1, 4683, 830631],
+    ["Greggs", -1, 351, 830280],
+    ["Virgin Media", -1, 3819, 826461]
+  ];
+  var body = document.getElementById("rows"), verdict = document.getElementById("verdict");
+  function money(p) {
+    return (p / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  DATA.forEach(function (d) {
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + d[0] + "</td><td>" + (d[1] > 0 ? "in" : "out") +
+      '</td><td class="num"><input type="number" min="0" step="0.01" aria-label="Amount for ' + d[0] +
+      '"></td><td class="num"></td><td class="num">' + money(d[3]) + "</td><td></td>";
+    body.appendChild(tr);
+  });
+  var inputs = body.querySelectorAll("input");
+  function check() {
+    var prev = OPENING, bad = [];
+    DATA.forEach(function (d, i) {
+      var tr = body.rows[i], amount = Math.round(parseFloat(inputs[i].value) * 100);
+      var expected = prev + d[1] * amount, ok = expected === d[3];
+      tr.cells[3].textContent = isNaN(expected) ? "?" : money(expected);
+      tr.cells[5].textContent = ok ? "✓ OK" : "✗ Wrong";
+      tr.cells[5].className = ok ? "hl-good" : "hl-bad";
+      tr.className = ok ? "" : "wrong";
+      if (!ok) bad.push(d[0]);
+      prev = d[3];   // continue from the printed balance, as audit.py does
+    });
+    verdict.textContent = bad.length ? "Doesn't add up. Look at: " + bad.join(", ") + "." : "Everything adds up.";
+    verdict.className = bad.length ? "hl-bad" : "hl-good";
+  }
+  function reset() {
+    DATA.forEach(function (d, i) { inputs[i].value = (d[2] / 100).toFixed(2); });
+    check();
+  }
+  body.addEventListener("input", check);
+  document.getElementById("reset").addEventListener("click", reset);
+  document.getElementById("break").addEventListener("click", function () {
+    reset(); inputs[2].value = "48.83"; check();
+  });
+  reset();
+})();
+</script>
+</body>
+</html>

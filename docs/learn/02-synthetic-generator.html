@@ -171,7 +171,17 @@ The same <code>page_text()</code> runs on synthetic PDFs now and on customers' P
            DD     VIRGIN MEDIA                  38.19                 8,264.61
                   770742066707</code></pre>
 <p>The last row has no printed date: the model must write <code>2025-01-31</code>. "BROUGHT FORWARD" is not a transaction, but its balance is this page's opening balance for the audit. Production can split pages the same way, and Phase 6 will also handle real pages longer than 25 rows.</p>
-<p>Size check: the longest input is ~4.6k characters and the longest target ~7.1k characters, together roughly 4k tokens. That fits the 4096-token training limit, just. Phase 4 will measure it with the real Qwen tokenizer.</p>
+<h3>Does a page fit? Measured with the real tokenizer</h3>
+<p>A <b>tokenizer</b> cuts text into the pieces a model reads. Qwen3 turns <code>NETFLIX.COM 15.56</code> into 10 tokens: <code>NET</code> <code>FL</code> <code>IX</code> <code>.COM</code>, a space, and then every digit and the dot on its own. Statements are full of numbers, so they cost more tokens than ordinary prose.</p>
+<p>The instructions, page text and JSON answer must fit in the training limit together. <code>scripts/measure_tokens.py</code> counted all 1,281 pages of v2, using a draft 91-token instruction:</p>
+<table>
+  <tr><th>How the JSON is written</th><th class="num">Typical page</th><th class="num">Longest page</th><th class="num">Pages over 4,096</th></tr>
+  <tr><td>Compact, no spaces</td><td class="num">2,155</td><td class="num">4,363</td><td class="num">1</td></tr>
+  <tr><td>Python default, spaces after <code>:</code> and <code>,</code></td><td class="num">2,394</td><td class="num">4,757</td><td class="num">9</td></tr>
+  <tr><td>Indented over many lines</td><td class="num">2,582</td><td class="num">5,082</td><td class="num">40</td></tr>
+</table>
+<p>The data is identical in all three. Only the whitespace differs, and the model has to write every one of those tokens. So we should train on compact JSON, and Phase 5 must make the model write it the same way.</p>
+<p>The longest page is <code>us_larkmoor-000032-p2</code>, with 23 rows plus section totals and a daily balance table. Real pages can be busier still, so a limit of 5,120 would be safer than 4,096. Phase 4 must confirm that it fits in the GPU's memory.</p>
 
 <!-- ───────────────────────────────────────────── -->
 <h2 id="gates">9. Step 4: three gates</h2>
