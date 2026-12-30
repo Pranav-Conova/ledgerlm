@@ -25,6 +25,7 @@ from ledgerlm.audit import audit_rows
 from ledgerlm.extract import pdf_pages_text
 from ledgerlm.schema import StatementChunkOutput
 
+from .info_pages import render_info
 from .sampler import sample_statement
 from .templates import HELD_OUT, TEMPLATES, fmt
 
@@ -66,7 +67,7 @@ def build_statement(template: str, seed: int):
                 raise GateError(f"{template}/{seed} p{p}: balance {r.running_balance} not in text")
         pairs.append({
             "id": f"{template}-{seed:06d}-p{p + 1}",
-            "template": template, "region": region, "seed": seed,
+            "template": template, "region": region, "seed": seed, "kind": "transactions",
             "page": p + 1, "pages": len(ranges),
             "newest_first": newest_first,
             "opening_balance": str(opening),    # before the page's oldest row
@@ -84,6 +85,31 @@ def build_statement(template: str, seed: int):
     return pdf, pairs, stmt
 
 
+def build_info(template: str, seed: int):
+    """One page with no transactions; the target is an empty list."""
+    region, _, _, newest_first = {**TEMPLATES, **HELD_OUT}[template]
+    rng = random.Random(seed)
+    st = sample_statement(region, rng)
+    pdf, kind = render_info(template, st, rng)
+    texts = pdf_pages_text(pdf)
+    if len(texts) != 1 or st.account_no not in texts[0]:
+        raise GateError(f"{template}/{seed}: bad {kind} page")
+    pair = {
+        "id": f"{template}-{seed:06d}-{kind}",
+        "template": template, "region": region, "seed": seed, "kind": kind,
+        "page": 1, "pages": 1, "newest_first": newest_first,
+        "opening_balance": str(st.opening),
+        "input": texts[0],
+        "target": json.loads(StatementChunkOutput(transactions=[]).model_dump_json()),
+    }
+    return pdf, [pair], None
+
+
+def _build(job):
+    fn, template, seed = job
+    return fn(template, seed)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=20, help="statements per template")
@@ -92,30 +118,39 @@ def main(argv=None):
     ap.add_argument("--templates", nargs="*", default=list(TEMPLATES),
                     choices=[*TEMPLATES, *HELD_OUT], help="default: all training templates, never the held-out one")
     ap.add_argument("--keep-pdf", action="store_true")
+    ap.add_argument("--info-every", type=int, default=4,
+                    help="add one page with no transactions per this many statements (0 = none)")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     a = ap.parse_args(argv)
 
     out = Path(a.out)
     (out / "pdf").mkdir(parents=True, exist_ok=True) if a.keep_pdf else out.mkdir(parents=True, exist_ok=True)
-    n_pairs = n_rows = 0
-    jobs = [(t, a.seed + i) for t in a.templates for i in range(a.n)]
+    n_pairs = n_rows = n_info = 0
+    jobs = []
+    for t in a.templates:
+        jobs += [(build_statement, t, a.seed + i) for i in range(a.n)]
+        if a.info_every:
+            jobs += [(build_info, t, a.seed + i) for i in range(0, a.n, a.info_every)]
     workers = a.workers if len(jobs) >= 100 else 1      # starting processes costs more than a small build
     pool = ProcessPoolExecutor(workers) if workers > 1 else None
     # both kinds of map keep job order, so the files do not depend on the worker count
-    built = pool.map(build_statement, *zip(*jobs), chunksize=10) if pool else map(build_statement, *zip(*jobs))
+    built = pool.map(_build, jobs, chunksize=10) if pool else map(_build, jobs)
     with open(out / "pairs.jsonl", "w", encoding="utf-8") as fp, \
          open(out / "statements.jsonl", "w", encoding="utf-8") as fs:
         for pdf, pairs, stmt in built:
             if a.keep_pdf:
-                (out / "pdf" / f"{stmt['id']}.pdf").write_bytes(pdf)
+                (out / "pdf" / f"{stmt['id'] if stmt else pairs[0]['id']}.pdf").write_bytes(pdf)
             for p in pairs:
                 fp.write(json.dumps(p, ensure_ascii=False) + "\n")
-            fs.write(json.dumps(stmt, ensure_ascii=False) + "\n")
+            if stmt:
+                fs.write(json.dumps(stmt, ensure_ascii=False) + "\n")
+                n_rows += len(stmt["rows"])
+            else:
+                n_info += 1
             n_pairs += len(pairs)
-            n_rows += len(stmt["rows"])
     if pool:
         pool.shutdown()
-    print(f"{len(a.templates) * a.n} statements, {n_pairs} pages/pairs, {n_rows} rows -> {out}")
+    print(f"{len(a.templates) * a.n} statements, {n_pairs} pages/pairs ({n_info} without transactions), {n_rows} rows -> {out}")
 
 
 if __name__ == "__main__":

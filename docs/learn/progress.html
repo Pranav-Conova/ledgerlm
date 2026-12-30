@@ -141,11 +141,12 @@ It only checks money. A wrong shop name, date or category still passes. When a b
 
 <h3>How much we have</h3>
 <div class="scroll"><table>
-  <tr><th>Latest build (v3)</th><th class="num">Count</th></tr>
+  <tr><th>Latest build (v4)</th><th class="num">Count</th></tr>
   <tr><td>Fake statements</td><td class="num">800</td></tr>
-  <tr><td>Pages, which are the exercises</td><td class="num">2,589</td></tr>
+  <tr><td>Pages, which are the exercises</td><td class="num">2,789</td></tr>
+  <tr><td>Pages with no transactions (included above)</td><td class="num">200</td></tr>
   <tr><td>Transaction rows</td><td class="num">34,420</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">121 of 121</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">124 of 124</td></tr>
 </table></div>
 <div class="note"><strong>The variety is smaller than 34,420 sounds</strong>
 All four US styles draw the same invented months, and so do all four UK styles. That leaves 8,605 generated transactions, each shown in four layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
@@ -169,7 +170,7 @@ All four US styles draw the same invented months, and so do all four UK styles. 
 The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
 <ul>
   <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us.</li>
-  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,587 of 2,589 fit in the planned 4,096 word-pieces, and the longest needs 4,363. Real pages can be longer than ours, so we need some spare room.</li>
+  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,787 of 2,789 fit in the planned 4,096 word-pieces, and the longest needs 4,363. Real pages can be longer than ours, so we need some spare room.</li>
   <li><b>Can it read scans?</b> Every practice PDF so far has clean digital text. We have no scanned or photographed pages.</li>
 </ul>
 
@@ -179,7 +180,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
   <li class="done">Build the generator and its checks</li>
   <li class="done">Make eight statement styles, plus one kept secret for testing only</li>
   <li class="done">Measure page length with the model's own word-piece counter</li>
-  <li>Add pages with no transactions, where the right answer is an empty list</li>
+  <li class="done">Add pages with no transactions, where the right answer is an empty list</li>
   <li>Add more rare payment types: WIRE has only 9 different examples and CHAPS only 8, each repeated in four layouts</li>
   <li>Add scan-like noise</li>
   <li>Write answers by hand for 5 outside sample PDFs, to use as a fair exam</li>
@@ -203,7 +204,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 </table></div>
 
 <footer>
-  Counts come from <code>data/synthetic/v3</code>. Tests were run and page lengths measured on 30 December 2026.<br>
+  Counts come from <code>data/synthetic/v4</code>. Tests were run and page lengths measured on 30 December 2026.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 

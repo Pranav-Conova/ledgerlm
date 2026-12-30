@@ -40,6 +40,7 @@
   <li><a href="#nulls">Template 3: when the bank hides the balance</a></li>
   <li><a href="#sections">Template 4: rows grouped by section</a></li>
   <li><a href="#more">Templates 5 to 8, and one held out</a></li>
+  <li><a href="#empty">Pages where the right answer is nothing</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -293,16 +294,30 @@ Daily ledger balances
 <p>Build <code>data/synthetic/v3</code>: 100 statements for each of 8 templates → <b>800 statements, 2,589 pages, 34,420 rows</b>.</p>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">15. Known gaps (next steps of this phase)</h2>
+<h2 id="empty">15. Pages where the right answer is nothing</h2>
+<p>If every training page has rows, the model learns that every page <i>must</i> have rows, and it will invent some for a cover page. <code>gen/info_pages.py</code> makes pages whose target is <code>{"transactions": []}</code>:</p>
+<table>
+  <tr><th>Kind</th><th>What tempts the model</th></tr>
+  <tr><td>summary</td><td>Opening, closing and total amounts</td></tr>
+  <tr><td>no_activity</td><td>A real transaction table with only balance lines in it</td></tr>
+  <tr><td>daily_balances</td><td>A long list of dates and amounts</td></tr>
+  <tr><td>scheduled</td><td>Date, payee and amount, but the payment hasn't happened yet</td></tr>
+  <tr><td>fees</td><td>Named charges with prices</td></tr>
+  <tr><td>terms, blank</td><td>Nothing: plain text only</td></tr>
+</table>
+<p><b>Avoiding a shortcut.</b> These pages use the same bank names, account facts and footer wording as the transaction pages. If only empty pages came from "Bank X", the model could learn the name instead of reading the page. The header layout is still shared by all of them, so that hint is reduced, not gone.</p>
+<p>The build adds one such page for every 4 statements (<code>--info-every</code>). Build <code>data/synthetic/v4</code>: <b>2,789 pages, of which 200 (7%) have no transactions</b>. The other 2,589 are the same as in v3.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">16. Known gaps (next steps of this phase)</h2>
 <ul>
   <li><b>Rare payment modes.</b> v3 has only 9 different WIRE rows and 8 CHAPS rows, each repeated in four layouts.</li>
-  <li><b>No pages without transactions.</b> Real statements have cover, terms and balance-only pages, where the right answer is an empty list. Every page we generate has at least one row.</li>
   <li><b>No scanned/OCR noise</b> yet: everything is born-digital text.</li>
   <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">16. Check yourself</h2>
+<h2 id="quiz">17. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -317,8 +332,8 @@ Daily ledger balances
 </div>
 
 <footer>
-  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v3</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v4</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>

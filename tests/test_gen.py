@@ -1,3 +1,4 @@
+import json
 import random
 import re
 from collections import Counter
@@ -5,8 +6,9 @@ from decimal import Decimal
 
 import pytest
 
-from gen.build import build_statement, main
+from gen.build import build_info, build_statement, main
 from gen.catalog import CATALOG
+from gen.info_pages import BANKS, KINDS
 from gen.sampler import sample_statement
 from gen.templates import HELD_OUT, TEMPLATES, US_SECTIONS, us_section
 from ledgerlm.audit import audit_rows
@@ -265,3 +267,34 @@ def test_held_out_direction_comes_from_dr_cr():
     seen = _read(pairs, r"\s*\d\d-(\d\d) .* ([\d,]+\.\d\d) (DR|CR) +[\d,]+\.\d\d (?:DR|CR)$")
     assert [(int(d), _num(x), s == "DR") for d, x, s in seen] == \
            [(int(r["date"][8:]), r["debit"] or r["credit"], r["debit"] > 0) for r in stmt["rows"]]
+
+
+def test_info_pages_have_empty_targets_and_decoys():
+    kinds = Counter()
+    for t in [*TEMPLATES, *HELD_OUT]:
+        for seed in range(20):
+            _, [p], stmt = build_info(t, seed)
+            assert p["target"] == {"transactions": []} and stmt is None
+            assert BANKS[t] in p["input"]
+            kinds[p["kind"]] += 1
+            if p["kind"] not in ("terms", "blank"):       # amounts are there to tempt the model
+                assert re.search(r"\d\.\d\d", p["input"])
+    assert set(kinds) == set(KINDS)
+
+
+def test_info_page_banks_match_the_transaction_pages():
+    # otherwise the bank name would give away that a page is empty
+    for t in [*TEMPLATES, *HELD_OUT]:
+        page, info = build_statement(t, 0)[1][0]["input"], build_info(t, 0)[1][0]["input"]
+        assert BANKS[t] in page
+        us_note = "This is a synthetic document for testing."
+        assert (us_note in page) == (us_note in info)
+
+
+def test_build_mixes_in_info_pages(tmp_path):
+    main(["--n", "8", "--info-every", "4", "--templates", "us_redstone", "--out", str(tmp_path)])
+    pairs = [json.loads(x) for x in open(tmp_path / "pairs.jsonl", encoding="utf8")]
+    assert sum(p["kind"] != "transactions" for p in pairs) == 2
+    assert all((p["kind"] == "transactions") == bool(p["target"]["transactions"]) for p in pairs)
+    assert len({p["id"] for p in pairs}) == len(pairs)
+    assert len(open(tmp_path / "statements.jsonl", encoding="utf8").readlines()) == 8
