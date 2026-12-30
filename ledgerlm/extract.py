@@ -19,6 +19,9 @@ Word = Tuple[float, float, float, float, str]
 CHAR_WIDTH = 4.5   # points per padded space; ~9pt sans average glyph width / 2
 LINE_TOL = 3.0     # words whose vertical centres differ by <= this share a line
 
+# Expand ligatures ("\ufb01" -> "fi"), or names in real PDFs come out with odd characters.
+FLAGS = pymupdf.TEXTFLAGS_WORDS & ~pymupdf.TEXT_PRESERVE_LIGATURES
+
 
 def _group_lines(words: Sequence[Word]) -> List[List[Word]]:
     lines: List[List[Word]] = []
@@ -56,7 +59,7 @@ def words_to_text(words: Sequence[Word], left: float = 0.0) -> str:
 
 
 def page_text(page: "pymupdf.Page") -> str:
-    words = [tuple(w[:5]) for w in page.get_text("words")]
+    words = [tuple(w[:5]) for w in page.get_text("words", flags=FLAGS)]
     if not words:
         return ""
     left = min(w[0] for w in words)

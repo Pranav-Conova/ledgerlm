@@ -23,7 +23,7 @@
 <body>
 <main>
 
-<p class="label">Progress report · 24 December 2026 · <a href="index.html">all phases</a></p>
+<p class="label">Progress report · 30 December 2026 · <a href="index.html">all phases</a></p>
 <h1>Where the project stands</h1>
 <p class="lede">We are teaching a small AI model to read bank statement PDFs and turn them into a clean table. So far we have built the lesson material and the marking system. The model itself has not been trained yet.</p>
 
@@ -124,7 +124,7 @@ It only checks money. A wrong shop name, date or category still passes. When a b
 </ol>
 <p>Each page becomes one exercise. If a single page fails a check, the whole build stops, so a bad exercise can't slip in quietly.</p>
 
-<h3>The four statement styles so far</h3>
+<h3>The eight statement styles so far</h3>
 <p>The banks are invented. Each style teaches a different difficulty:</p>
 <div class="scroll"><table>
   <tr><th>Style</th><th>What makes it tricky</th></tr>
@@ -132,18 +132,23 @@ It only checks money. A wrong shop name, date or category still passes. When a b
   <tr><td><b>Northgate</b> (UK)</td><td>The date is printed once per day. The rows below it leave the date blank.</td></tr>
   <tr><td><b>Calderbrook</b> (UK)</td><td>The balance appears only on the last row of each day.</td></tr>
   <tr><td><b>Larkmoor</b> (US)</td><td>Rows are grouped into deposits, withdrawals and so on. Often only the heading tells you if money went in or out.</td></tr>
+  <tr><td><b>Pinecrest</b> (US)</td><td>The money-in column comes before the money-out column.</td></tr>
+  <tr><td><b>Redstone</b> (US)</td><td>Every row has two dates, and only the first is the right answer. Money out is shown as <code>(45.20)</code> or <code>45.20-</code>.</td></tr>
+  <tr><td><b>Westmere</b> (UK)</td><td>The newest transaction is at the top. Dates like <code>05/01/2024</code> mean 5 January, not May 1.</td></tr>
+  <tr><td><b>Ashcombe</b> (UK)</td><td>The payment type is written in words on its own line, above the shop name.</td></tr>
 </table></div>
+<p>A ninth style, <b>Ridgeway</b> (US), is kept secret. It marks money out with <code>DR</code> and money in with <code>CR</code>, which no practice style does. We will use it only for testing, to see if the model can read a layout it has never met.</p>
 
 <h3>How much we have</h3>
 <div class="scroll"><table>
-  <tr><th>Latest build (v2)</th><th class="num">Count</th></tr>
-  <tr><td>Fake statements</td><td class="num">400</td></tr>
-  <tr><td>Pages, which are the exercises</td><td class="num">1,281</td></tr>
-  <tr><td>Transaction rows</td><td class="num">17,210</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">101 of 101</td></tr>
+  <tr><th>Latest build (v3)</th><th class="num">Count</th></tr>
+  <tr><td>Fake statements</td><td class="num">800</td></tr>
+  <tr><td>Pages, which are the exercises</td><td class="num">2,589</td></tr>
+  <tr><td>Transaction rows</td><td class="num">34,420</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">121 of 121</td></tr>
 </table></div>
-<div class="note"><strong>The variety is smaller than 17,210 sounds</strong>
-Both US styles draw the same invented months, and so do both UK styles. That leaves 8,605 generated transactions, each shown in two layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
+<div class="note"><strong>The variety is smaller than 34,420 sounds</strong>
+All four US styles draw the same invented months, and so do all four UK styles. That leaves 8,605 generated transactions, each shown in four layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
 
 <h3>The most important lesson: never teach guessing</h3>
 <p>An early exercise showed <code>O SHAH</code>, and our answer key said "Olivia Shah". The model could only get that right by inventing a first name. In a finance tool that habit is dangerous.</p>
@@ -164,7 +169,7 @@ Both US styles draw the same invented months, and so do both UK styles. That lea
 The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
 <ul>
   <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us.</li>
-  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 1,280 of 1,281 fit in the planned 4,096 word-pieces, and the longest needs 4,363. Real pages can be longer than ours, so we need some spare room.</li>
+  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,587 of 2,589 fit in the planned 4,096 word-pieces, and the longest needs 4,363. Real pages can be longer than ours, so we need some spare room.</li>
   <li><b>Can it read scans?</b> Every practice PDF so far has clean digital text. We have no scanned or photographed pages.</li>
 </ul>
 
@@ -172,11 +177,10 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 <h3>To finish Phase 2</h3>
 <ul class="check">
   <li class="done">Build the generator and its checks</li>
-  <li class="done">Make four statement styles</li>
+  <li class="done">Make eight statement styles, plus one kept secret for testing only</li>
   <li class="done">Measure page length with the model's own word-piece counter</li>
-  <li>Grow to 8–12 styles, plus one kept secret for testing only</li>
   <li>Add pages with no transactions, where the right answer is an empty list</li>
-  <li>Add more rare payment types: WIRE has only 18 examples and CHAPS only 16</li>
+  <li>Add more rare payment types: WIRE has only 9 different examples and CHAPS only 8, each repeated in four layouts</li>
   <li>Add scan-like noise</li>
   <li>Write answers by hand for 5 outside sample PDFs, to use as a fair exam</li>
 </ul>
@@ -199,7 +203,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 </table></div>
 
 <footer>
-  Counts come from <code>data/synthetic/v2</code>. Tests were run on 24 December 2026 and page lengths measured on 26 December 2026.<br>
+  Counts come from <code>data/synthetic/v3</code>. Tests were run and page lengths measured on 30 December 2026.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 

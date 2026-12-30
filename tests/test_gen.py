@@ -5,10 +5,10 @@ from decimal import Decimal
 
 import pytest
 
-from gen.build import build_statement
+from gen.build import build_statement, main
 from gen.catalog import CATALOG
 from gen.sampler import sample_statement
-from gen.templates import US_SECTIONS, us_section
+from gen.templates import HELD_OUT, TEMPLATES, US_SECTIONS, us_section
 from ledgerlm.audit import audit_rows
 from ledgerlm.schema import CategoryEnum, TransactionRow
 from typing import get_args
@@ -69,7 +69,7 @@ def test_no_square_prefix_on_chains():
     assert not any("SQ *UBER" in r.raw_narration or "TST* UBER" in r.raw_narration for r in rows)
 
 
-@pytest.mark.parametrize("template", ["us_harborview", "uk_northgate"])
+@pytest.mark.parametrize("template", ["us_harborview", "uk_northgate", "us_redstone", "uk_ashcombe", "us_ridgeway"])
 def test_build_gates_pass_and_pages_chain(template):
     for seed in range(3):
         _, pairs, stmt = build_statement(template, seed)
@@ -119,7 +119,7 @@ def test_day_end_balances_only():
     assert nulls > 50
 
 
-@pytest.mark.parametrize("template", ["uk_calderbrook", "us_larkmoor"])
+@pytest.mark.parametrize("template", ["uk_calderbrook", "us_larkmoor", "us_pinecrest"])
 def test_null_balance_pages_chain_through_audit(template):
     for seed in range(8):
         _, pairs, stmt = build_statement(template, seed)
@@ -163,3 +163,105 @@ def test_overdraft_stays_shallow():
             for s in range(100) for reg in ("US", "UK")]
     assert min(lows) >= Decimal("-500")
     assert sum(l < 0 for l in lows) > 10        # but overdrafts do occur
+
+
+def _num(s):
+    return float(s.replace(",", ""))
+
+
+def _rows(pairs):
+    return [r for p in pairs for r in p["target"]["transactions"]]
+
+
+def _read(pairs, pattern):
+    """Regex groups of every matching line, in printed order."""
+    return [m.groups() for p in pairs for ln in p["input"].splitlines() if (m := re.match(pattern, ln))]
+
+
+@pytest.mark.parametrize("template", [*TEMPLATES, *HELD_OUT])
+def test_every_template_builds(template):
+    for seed in range(100, 110):
+        _, pairs, stmt = build_statement(template, seed)     # raises if a gate fails
+        assert _rows(pairs) == stmt["rows"]
+        assert [p["page"] for p in pairs] == list(range(1, len(pairs) + 1))
+        for p in pairs:                                      # every narration word is on the page
+            split = lambda s: set(re.split(r"[\s/-]+", s))    # lines may wrap after - or /
+            words = split(p["input"])
+            for r in p["target"]["transactions"]:
+                assert split(r["raw_narration"]) <= words | {""}
+
+
+def test_held_out_template_is_not_in_the_default_build(tmp_path):
+    assert not set(HELD_OUT) & set(TEMPLATES)
+    main(["--n", "1", "--out", str(tmp_path)])
+    text = (tmp_path / "pairs.jsonl").read_text(encoding="utf8")
+    assert all(f'"template": "{t}"' in text for t in TEMPLATES)
+    assert not any(t in text for t in HELD_OUT)
+
+
+def test_newest_first_pages_chain_backwards():
+    for seed in range(8):
+        _, pairs, stmt = build_statement("uk_westmere", seed)
+        dates = [r["date"] for r in stmt["rows"]]
+        assert dates == sorted(dates, reverse=True) and stmt["newest_first"]
+        carry = Decimal(stmt["opening_balance"])
+        for p in reversed(pairs):
+            assert Decimal(p["opening_balance"]) == carry
+            rows = [TransactionRow(**r) for r in reversed(p["target"]["transactions"])]
+            res = audit_rows(rows, carry)
+            assert res.verified
+            carry = res.last_balance
+        assert carry == Decimal(stmt["closing_balance"])
+        seen = _read(pairs, r"\s*(\d\d)/(\d\d)/(\d{4}) .* ([+-]?)([\d,]+\.\d\d) +-?[\d,]+\.\d\d$")
+        assert [(f"{y}-{m}-{d}", sign == "-", _num(x)) for d, m, y, sign, x in seen] == \
+               [(r["date"], r["debit"] > 0, r["debit"] or r["credit"]) for r in stmt["rows"]]
+
+
+def test_post_date_is_the_label_not_the_effective_date():
+    differ, styles = 0, set()
+    for seed in range(12):
+        _, pairs, stmt = build_statement("us_redstone", seed)
+        seen = _read(pairs, r"\s*[A-Z][a-z]{2} (\d\d) +[A-Z][a-z]{2} (\d\d) .* (\(?)([\d,]+\.\d\d)([)-]?) +\(?[\d,]+\.\d\d[)-]?$")
+        assert [(int(post), bool(end), _num(x)) for post, _, _, x, end in seen] == \
+               [(int(r["date"][8:]), r["debit"] > 0, r["debit"] or r["credit"]) for r in stmt["rows"]]
+        differ += sum(post != eff for post, eff, *_ in seen)
+        styles |= {end for *_, end in seen}
+    assert differ > 50 and styles == {"", ")", "-"}
+
+
+def test_pinecrest_prints_credits_left_of_debits():
+    for seed in range(8):
+        _, pairs, _ = build_statement("us_pinecrest", seed)
+        for p in pairs:
+            ends = {"c": [], "d": []}
+            rows = iter(p["target"]["transactions"])
+            for ln in p["input"].splitlines():
+                if re.match(r" ?\d{1,2}/\d{1,2} ", ln):
+                    r = next(rows)
+                    x = f"{r['debit'] or r['credit']:,.2f}"
+                    balances = re.findall(r"-?[\d,]+\.\d\d", ln)
+                    assert (len(balances) == 2) == (r["running_balance"] is not None)
+                    ends["c" if r["credit"] else "d"].append(ln.index(" " + x) + len(x))
+            assert next(rows, None) is None
+            if ends["c"] and ends["d"]:
+                assert max(ends["c"]) < min(ends["d"])
+
+
+def test_extractor_expands_ligatures():
+    # MuPDF draws "Eff." with a single "ff" glyph; the text must have two letters
+    _, pairs, _ = build_statement("us_redstone", 3)
+    assert all("Eff. Date" in p["input"] for p in pairs)
+
+
+def test_worded_types_replace_codes():
+    _, pairs, stmt = build_statement("uk_ashcombe", 4)
+    raws = [r["raw_narration"] for r in stmt["rows"]]
+    assert any(x.startswith("Direct debit ") for x in raws)
+    assert not any(re.match(r"(DD|VIS|SO|FPO|BGC|\)\)\)) ", x) for x in raws)
+
+
+def test_held_out_direction_comes_from_dr_cr():
+    _, pairs, stmt = build_statement("us_ridgeway", 5)
+    seen = _read(pairs, r"\s*\d\d-(\d\d) .* ([\d,]+\.\d\d) (DR|CR) +[\d,]+\.\d\d (?:DR|CR)$")
+    assert [(int(d), _num(x), s == "DR") for d, x, s in seen] == \
+           [(int(r["date"][8:]), r["debit"] or r["credit"], r["debit"] > 0) for r in stmt["rows"]]

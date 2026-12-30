@@ -15,7 +15,9 @@ Every pair passes three gates or the build fails loudly:
 """
 import argparse
 import json
+import os
 import random
+from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 
@@ -24,7 +26,7 @@ from ledgerlm.extract import pdf_pages_text
 from ledgerlm.schema import StatementChunkOutput
 
 from .sampler import sample_statement
-from .templates import TEMPLATES, fmt
+from .templates import HELD_OUT, TEMPLATES, fmt
 
 
 class GateError(AssertionError):
@@ -32,7 +34,7 @@ class GateError(AssertionError):
 
 
 def build_statement(template: str, seed: int):
-    region, render, labels = TEMPLATES[template]
+    region, render, labels, newest_first = {**TEMPLATES, **HELD_OUT}[template]
     rng = random.Random(seed)
     st = sample_statement(region, rng)
     pdf, ranges = render(st, rng)
@@ -45,11 +47,15 @@ def build_statement(template: str, seed: int):
 
     pairs = []
     carry = st.opening      # computed through rows that print no balance
-    for p, ((a, b), text) in enumerate(zip(ranges, texts)):
+    pages = list(enumerate(zip(ranges, texts)))
+    # The balance chain runs oldest to newest, so walk newest-first statements backwards.
+    for p, ((a, b), text) in reversed(pages) if newest_first else pages:
         rows = targets[a:b]
+        by_date = rows[::-1] if newest_first else rows
+        is_last = a == 0 if newest_first else b == len(targets)
         opening = carry
         target = StatementChunkOutput(transactions=rows)                       # gate 1
-        res = audit_rows(rows, opening, st.closing if b == len(targets) else None)
+        res = audit_rows(by_date, opening, st.closing if is_last else None)
         if not res.reconciled:                                                  # gate 2
             raise GateError(f"{template}/{seed} p{p}: audit failed {res.mismatches[:2]} closing_ok={res.closing_ok}")
         carry = res.last_balance
@@ -62,15 +68,17 @@ def build_statement(template: str, seed: int):
             "id": f"{template}-{seed:06d}-p{p + 1}",
             "template": template, "region": region, "seed": seed,
             "page": p + 1, "pages": len(ranges),
-            "opening_balance": str(opening),
+            "newest_first": newest_first,
+            "opening_balance": str(opening),    # before the page's oldest row
             "input": text,
             "target": json.loads(target.model_dump_json()),
         })
+    pairs.sort(key=lambda x: x["page"])
     stmt = {
         "id": f"{template}-{seed:06d}", "template": template, "region": region,
         "currency": st.currency, "period": [st.period_start.isoformat(), st.period_end.isoformat()],
         "opening_balance": str(st.opening), "closing_balance": str(st.closing),
-        "pages": len(ranges), "meta": st.meta,
+        "pages": len(ranges), "newest_first": newest_first, "meta": st.meta,
         "rows": [json.loads(r.model_dump_json()) for r in targets],
     }
     return pdf, pairs, stmt
@@ -81,26 +89,32 @@ def main(argv=None):
     ap.add_argument("--n", type=int, default=20, help="statements per template")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="data/synthetic/v0")
-    ap.add_argument("--templates", nargs="*", default=list(TEMPLATES))
+    ap.add_argument("--templates", nargs="*", default=list(TEMPLATES),
+                    choices=[*TEMPLATES, *HELD_OUT], help="default: all training templates, never the held-out one")
     ap.add_argument("--keep-pdf", action="store_true")
+    ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     a = ap.parse_args(argv)
 
     out = Path(a.out)
     (out / "pdf").mkdir(parents=True, exist_ok=True) if a.keep_pdf else out.mkdir(parents=True, exist_ok=True)
     n_pairs = n_rows = 0
+    jobs = [(t, a.seed + i) for t in a.templates for i in range(a.n)]
+    workers = a.workers if len(jobs) >= 100 else 1      # starting processes costs more than a small build
+    pool = ProcessPoolExecutor(workers) if workers > 1 else None
+    # both kinds of map keep job order, so the files do not depend on the worker count
+    built = pool.map(build_statement, *zip(*jobs), chunksize=10) if pool else map(build_statement, *zip(*jobs))
     with open(out / "pairs.jsonl", "w", encoding="utf-8") as fp, \
          open(out / "statements.jsonl", "w", encoding="utf-8") as fs:
-        for t in a.templates:
-            for i in range(a.n):
-                seed = a.seed + i
-                pdf, pairs, stmt = build_statement(t, seed)
-                if a.keep_pdf:
-                    (out / "pdf" / f"{stmt['id']}.pdf").write_bytes(pdf)
-                for p in pairs:
-                    fp.write(json.dumps(p, ensure_ascii=False) + "\n")
-                fs.write(json.dumps(stmt, ensure_ascii=False) + "\n")
-                n_pairs += len(pairs)
-                n_rows += len(stmt["rows"])
+        for pdf, pairs, stmt in built:
+            if a.keep_pdf:
+                (out / "pdf" / f"{stmt['id']}.pdf").write_bytes(pdf)
+            for p in pairs:
+                fp.write(json.dumps(p, ensure_ascii=False) + "\n")
+            fs.write(json.dumps(stmt, ensure_ascii=False) + "\n")
+            n_pairs += len(pairs)
+            n_rows += len(stmt["rows"])
+    if pool:
+        pool.shutdown()
     print(f"{len(a.templates) * a.n} statements, {n_pairs} pages/pairs, {n_rows} rows -> {out}")
 
 

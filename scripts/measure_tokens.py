@@ -37,11 +37,12 @@ def main():
     args = ap.parse_args()
 
     tok = Tokenizer.from_file(hf_hub_download(MODEL, "tokenizer.json")).compile()  # tokenizers >= 1.0
-    n = lambda s: len(tok.encode(s, add_special_tokens=False).ids)
+    count = lambda texts: [len(x.ids) for x in tok.encode_batch(texts, add_special_tokens=False)]   # multi-threaded
     with open(args.pairs, encoding="utf8") as f:
         pairs = [json.loads(line) for line in f]
 
-    print(f"{len(pairs)} pages, system prompt {n(SYSTEM)} tokens, limit {args.limit}")
+    print(f"{len(pairs)} pages, system prompt {count([SYSTEM])[0]} tokens, limit {args.limit}")
+    n_in = count([p["input"] for p in pairs])
     styles = {
         "compact": dict(separators=(",", ":")),
         "default": {},
@@ -49,10 +50,10 @@ def main():
     }
     for style, kw in styles.items():
         by = defaultdict(list)
-        for p in pairs:
-            answer = json.dumps(p["target"], ensure_ascii=False, **kw)
-            total = n(CHAT.format(s=SYSTEM, u=p["input"], a=answer))
-            rec = (total, n(p["input"]), n(answer), len(p["target"]["transactions"]), p["id"])
+        answers = [json.dumps(p["target"], ensure_ascii=False, **kw) for p in pairs]
+        totals = count([CHAT.format(s=SYSTEM, u=p["input"], a=x) for p, x in zip(pairs, answers)])
+        for p, total, i, o in zip(pairs, totals, n_in, count(answers)):
+            rec = (total, i, o, len(p["target"]["transactions"]), p["id"])
             by[p["template"]].append(rec)
             by["ALL"].append(rec)
         print(f"\nJSON style: {style}")

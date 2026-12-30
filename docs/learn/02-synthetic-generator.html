@@ -39,6 +39,7 @@
   <li><a href="#numbers">What we built</a></li>
   <li><a href="#nulls">Template 3: when the bank hides the balance</a></li>
   <li><a href="#sections">Template 4: rows grouped by section</a></li>
+  <li><a href="#more">Templates 5 to 8, and one held out</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -173,12 +174,12 @@ The same <code>page_text()</code> runs on synthetic PDFs now and on customers' P
 <p>The last row has no printed date: the model must write <code>2025-01-31</code>. "BROUGHT FORWARD" is not a transaction, but its balance is this page's opening balance for the audit. Production can split pages the same way, and Phase 6 will also handle real pages longer than 25 rows.</p>
 <h3>Does a page fit? Measured with the real tokenizer</h3>
 <p>A <b>tokenizer</b> cuts text into the pieces a model reads. Qwen3 turns <code>NETFLIX.COM 15.56</code> into 10 tokens: <code>NET</code> <code>FL</code> <code>IX</code> <code>.COM</code>, a space, and then every digit and the dot on its own. Statements are full of numbers, so they cost more tokens than ordinary prose.</p>
-<p>The instructions, page text and JSON answer must fit in the training limit together. <code>scripts/measure_tokens.py</code> counted all 1,281 pages of v2, using a draft 91-token instruction:</p>
+<p>The instructions, page text and JSON answer must fit in the training limit together. <code>scripts/measure_tokens.py</code> counted all 2,589 pages of v3, using a draft 91-token instruction:</p>
 <table>
   <tr><th>How the JSON is written</th><th class="num">Typical page</th><th class="num">Longest page</th><th class="num">Pages over 4,096</th></tr>
-  <tr><td>Compact, no spaces</td><td class="num">2,155</td><td class="num">4,363</td><td class="num">1</td></tr>
-  <tr><td>Python default, spaces after <code>:</code> and <code>,</code></td><td class="num">2,394</td><td class="num">4,757</td><td class="num">9</td></tr>
-  <tr><td>Indented over many lines</td><td class="num">2,582</td><td class="num">5,082</td><td class="num">40</td></tr>
+  <tr><td>Compact, no spaces</td><td class="num">2,151</td><td class="num">4,363</td><td class="num">2</td></tr>
+  <tr><td>Python default, spaces after <code>:</code> and <code>,</code></td><td class="num">2,391</td><td class="num">4,757</td><td class="num">14</td></tr>
+  <tr><td>Indented over many lines</td><td class="num">2,582</td><td class="num">5,082</td><td class="num">69</td></tr>
 </table>
 <p>The data is identical in all three. Only the whitespace differs, and the model has to write every one of those tokens. So we should train on compact JSON, and Phase 5 must make the model write it the same way.</p>
 <p>The longest page is <code>us_larkmoor-000032-p2</code>, with 23 rows plus section totals and a daily balance table. Real pages can be busier still, so a limit of 5,120 would be safer than 4,096. Phase 4 must confirm that it fits in the GPU's memory.</p>
@@ -274,16 +275,34 @@ Daily ledger balances
 <p>Build <code>data/synthetic/v2</code>: 100 statements for each of 4 templates → <b>400 statements, 1,281 pages, 17,210 rows</b>.</p>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">14. Known gaps (next steps of this phase)</h2>
+<h2 id="more">14. Templates 5 to 8, and one held out</h2>
+<table>
+  <tr><th>Template</th><th>What it teaches</th></tr>
+  <tr><td><code>us_pinecrest</code></td><td>Credits column <i>before</i> debits, so column position alone can't give the direction. Dates like <code>1/5</code>.</td></tr>
+  <tr><td><code>us_redstone</code></td><td>Two dates a row. The post date is the label and the effective date is a decoy. Debits print as <code>(45.20)</code> or <code>45.20-</code>.</td></tr>
+  <tr><td><code>uk_westmere</code></td><td>Newest first, with DD/MM/YYYY dates.</td></tr>
+  <tr><td><code>uk_ashcombe</code></td><td>Payment type in words on its own line: <code>Direct debit</code>, not <code>DD</code>. The <code>raw_narration</code> label uses the words, because that is what the page shows.</td></tr>
+  <tr><td><code>us_ridgeway</code> (held out)</td><td>Direction comes only from a <code>DR</code> or <code>CR</code> suffix.</td></tr>
+</table>
+<h3>Why hold one out?</h3>
+<p>A score on layouts seen in training can't separate reading from memorising. <code>us_ridgeway</code> lives in a separate <code>HELD_OUT</code> list, and a test proves the default build never includes it. When we build it for testing, it must also use seeds that training never used, because the same seed gives the same transactions.</p>
+<h3>Auditing a statement that runs backwards</h3>
+<p>On <code>uk_westmere</code>, each balance follows from the row <i>below</i> it. The target keeps the printed order, but the audit has to walk from the last page to the first and from bottom to top. The build does this when a template is marked <code>newest_first</code>. Phase 6 will have to detect the order on real statements.</p>
+<h3>A bug found by reading the output</h3>
+<p>The heading <code>Eff. Date</code> came out as <code>Eﬀ. Date</code>. The PDF had drawn <code>ff</code> as one joined character, called a <b>ligature</b>. In a real statement that would put odd characters into names. <code>extract.py</code> now splits them back into normal letters.</p>
+<p>Build <code>data/synthetic/v3</code>: 100 statements for each of 8 templates → <b>800 statements, 2,589 pages, 34,420 rows</b>.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">15. Known gaps (next steps of this phase)</h2>
 <ul>
-  <li><b>Only 4 templates.</b> The model could memorise four layouts. Target: 8–12, plus one held-out template used only for testing.</li>
+  <li><b>Rare payment modes.</b> v3 has only 9 different WIRE rows and 8 CHAPS rows, each repeated in four layouts.</li>
   <li><b>No pages without transactions.</b> Real statements have cover, terms and balance-only pages, where the right answer is an empty list. Every page we generate has at least one row.</li>
   <li><b>No scanned/OCR noise</b> yet: everything is born-digital text.</li>
   <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">15. Check yourself</h2>
+<h2 id="quiz">16. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -299,7 +318,7 @@ Daily ledger balances
 
 <footer>
   Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v2</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v3</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>

@@ -3,9 +3,9 @@
 Each template paginates the rows itself, so we know exactly which rows land on
 which page. That makes page = training chunk, with a perfect text/target match.
 
-Banks are fictional ("Harborview Bank", "Northgate Bank", "Calderbrook Bank",
-"Larkmoor Bank"); layouts follow common
-US/UK conventions, not any one bank's design.
+Banks are fictional; layouts follow common US/UK conventions, not any one
+bank's design. TEMPLATES are for training. HELD_OUT is for testing only: never
+train on it.
 
 Quirks covered:
   us_harborview  MM/DD dates with no year (year only in the period header),
@@ -24,11 +24,21 @@ Quirks covered:
                  MM/DD/YY dates; in half the statements debits carry no minus
                  sign, so only the section heading gives the direction; section
                  totals and a daily balance table that are not transactions.
+  us_pinecrest   "1/5" dates with no padding or year, credits column *before*
+                 debits, balance only on the last row of each day, totals row.
+  us_redstone    two dates a row (post date = the label, effective date is a
+                 decoy), "Jan 05" dates, debits as "(45.20)" or "45.20-".
+  uk_westmere    newest transaction first, DD/MM/YYYY dates, one signed amount
+                 column, period and account details on page 1 only.
+  uk_ashcombe    payment type in words on its own line above the details,
+                 "05JAN" dates once per day, money in before money out, "£" on
+                 every amount.
+  us_ridgeway    HELD OUT. MM-DD dates, direction only from a DR/CR suffix.
 """
 import html
 import io
 import random
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -357,12 +367,227 @@ def us_larkmoor(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[in
             first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
 
 
+# ------------------------------------------------------- shared by the layouts below
+
+def _render(rng: random.Random, n: int, paper: str, page: Callable[[int, int, int, int], str]):
+    """Pick a font and page sizes, then draw page(p, a, b, n_pages) for each page.
+    Retries with fewer rows a page when the content overflows."""
+    css = _css(rng.choice(["sans-serif", "serif"]), rng.choice([8, 8.5, 9]))
+    first_cap, cap = rng.randint(8, 14), rng.randint(16, 25)
+    while True:
+        ranges = paginate(n, first_cap, cap)
+        try:
+            return render_pages([page(p, a, b, len(ranges)) for p, (a, b) in enumerate(ranges)], css, paper), ranges
+        except OverflowError:
+            first_cap, cap = max(3, first_cap - 2), max(6, cap - 2)
+
+
+def _head(cols: Sequence[Tuple[str, int, bool]]) -> str:
+    """Open a table. cols = (title, width %, right-aligned)."""
+    return "<table><tr>" + "".join(
+        f'<th{" class=" + chr(34) + "r" + chr(34) if right else ""} style="width:{w}%">{t}</th>'
+        for t, w, right in cols) + "</tr>"
+
+
+def _tr(cells: Sequence[str], n_right: int) -> str:
+    """One row of ready-made HTML cells; the last n_right are right-aligned."""
+    k = len(cells) - n_right
+    return "<tr>" + "".join(f'<td class="r">{c}</td>' if i >= k else f"<td>{c}</td>"
+                            for i, c in enumerate(cells)) + "</tr>"
+
+
+def _sums(st: Statement) -> Tuple[Decimal, Decimal]:
+    return (sum((Decimal(str(r.credit)) for r in st.rows), Decimal(0)),
+            sum((Decimal(str(r.debit)) for r in st.rows), Decimal(0)))
+
+
+def _us_long(d: date) -> str:
+    return f"{d.strftime('%B')} {d.day}, {d.year}"
+
+
+def _address(st: Statement) -> str:
+    return "<p>" + "<br>".join(e(x) for x in [st.holder, *st.address]) + "</p>"
+
+
+# ------------------------------------------- US, credits column before debits
+
+def us_pinecrest(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows, printed = st.rows, day_end_only(st.rows)
+    credits, debits = _sums(st)
+
+    def page(p, a, b, n):
+        h = [f'<p><span class="bank">Pinecrest Bank</span><br>Account number: {st.account_no} &nbsp; '
+             f'{_us_long(st.period_start)} - {_us_long(st.period_end)} &nbsp; Page {p + 1} of {n}</p>']
+        if p == 0:
+            h.append(_address(st))
+            h.append("<p><b>Statement period activity summary</b></p><table>"
+                     + _tr([f"Beginning balance on {st.period_start.month}/{st.period_start.day}", fmt(st.opening, "$")], 1)
+                     + _tr(["Deposits/Credits", fmt(credits)], 1)
+                     + _tr(["Withdrawals/Debits", "- " + fmt(debits)], 1)
+                     + _tr([f"Ending balance on {st.period_end.month}/{st.period_end.day}", fmt(st.closing, "$")], 1)
+                     + "</table>")
+        h.append("<p><b>Transaction history" + (" (continued)" if p else "") + "</b></p>")
+        h.append(_head([("Date", 8, False), ("Description", 50, False), ("Deposits/ Credits", 14, True),
+                        ("Withdrawals/ Debits", 14, True), ("Ending daily balance", 14, True)]))
+        for r, show in zip(rows[a:b], printed[a:b]):
+            h.append(_tr([f"{int(r.date[5:7])}/{int(r.date[8:])}", e(r.raw_narration),
+                          fmt(r.credit) if r.credit else "", fmt(r.debit) if r.debit else "",
+                          fmt(r.running_balance) if show else ""], 3))
+        if b == len(rows):
+            h.append(_tr(["", f"Ending balance on {st.period_end.month}/{st.period_end.day}", "", "", fmt(st.closing)], 3))
+            h.append(_tr(["", "Totals", fmt(credits, "$"), fmt(debits, "$"), ""], 3))
+        h.append('</table><p class="small">Pinecrest Bank, N.A. Member FDIC. This is a synthetic document for testing.</p>')
+        return "".join(h)
+
+    return _render(rng, len(rows), "letter", page)
+
+
+# ------------------------------------------------ US credit union, two dates
+
+def us_redstone(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = st.rows
+    neg = rng.choice(["({})", "{}-"])             # one negative style per statement
+    num = lambda x: neg.format(fmt(abs(Decimal(str(x))))) if x < 0 else fmt(x)
+    md = lambda d: f"{d.strftime('%b')} {d.day:02d}"
+    # effective date = when it happened; the label is always the post date
+    effective = [date.fromisoformat(r.date) - timedelta(days=rng.choice([0, 0, 1, 2])) for r in rows]
+    credits, debits = _sums(st)
+
+    def page(p, a, b, n):
+        h = [f'<p><span class="bank">Redstone Credit Union</span><br>Member number {st.account_no}<br>'
+             f'Statement period {_us_long(st.period_start)} to {_us_long(st.period_end)}<br>'
+             f'<span class="small">Page {p + 1} of {n}</span></p>']
+        if p == 0:
+            h.append(_address(st))
+        h.append("<p><b>SHARE DRAFT CHECKING</b></p>")
+        h.append(_head([("Post Date", 10, False), ("Eff. Date", 10, False), ("Transaction Description", 50, False),
+                        ("Amount", 15, True), ("New Balance", 15, True)]))
+        if p == 0:
+            h.append(_tr([md(st.period_start), "", "Previous Balance", "", num(st.opening)], 2))
+        for r, eff in zip(rows[a:b], effective[a:b]):
+            h.append(_tr([md(date.fromisoformat(r.date)), md(eff), e(r.raw_narration),
+                          num(r.credit or -r.debit), num(r.running_balance)], 2))
+        if b == len(rows):
+            h.append(_tr([md(st.period_end), "", "New Balance", "", num(st.closing)], 2))
+        h.append("</table>")
+        if b == len(rows):
+            h.append(f"<p>Total deposits {fmt(credits)}<br>Total withdrawals {fmt(debits)}</p>")
+        h.append('<p class="small">Redstone Credit Union. Federally insured by NCUA. '
+                 'This is a synthetic document for testing.</p>')
+        return "".join(h)
+
+    return _render(rng, len(rows), "letter", page)
+
+
+# ------------------------------------------------ UK app export, newest first
+
+def newest_first_labels(st: Statement) -> List[TransactionRow]:
+    return st.rows[::-1]
+
+
+def uk_westmere(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = newest_first_labels(st)
+    dmy = lambda d: d.strftime("%d/%m/%Y")
+    plus = rng.choice(["+", ""])
+    credits, debits = _sums(st)
+
+    def page(p, a, b, n):
+        h = []
+        if p == 0:
+            h.append(f'<p><span class="bank">Westmere</span><br>Personal Account statement<br>'
+                     f'{dmy(st.period_start)} - {dmy(st.period_end)}</p>' + _address(st))
+            h.append(f"<p>Sort code: {st.sort_code}<br>Account number: {st.account_no}</p><table>"
+                     + _tr(["Balance at end of period", "£" + fmt(st.closing)], 1)
+                     + _tr(["Total deposits", "+£" + fmt(credits)], 1)
+                     + _tr(["Total outgoings", "-£" + fmt(debits)], 1)
+                     + _tr(["Balance at start of period", "£" + fmt(st.opening)], 1) + "</table>")
+        h.append(_head([("Date", 13, False), ("Description", 57, False),
+                        ("(GBP) Amount", 15, True), ("(GBP) Balance", 15, True)]))
+        for r in rows[a:b]:
+            h.append(_tr([dmy(date.fromisoformat(r.date)), e(r.raw_narration),
+                          plus + fmt(r.credit) if r.credit else fmt(-r.debit), fmt(r.running_balance)], 2))
+        h.append(f'</table><p class="small">Westmere Bank Ltd. Synthetic document for testing. Page {p + 1} of {n}</p>')
+        return "".join(h)
+
+    return _render(rng, len(rows), "a4", page)
+
+
+# --------------------------------------- UK, payment type spelled out in words
+
+UK_TYPE_WORDS = {
+    "VIS": "Visa purchase", ")))": "Contactless payment", "DEB": "Debit card payment",
+    "DD": "Direct debit", "SO": "Standing order", "FPI": "Faster payment received",
+    "FPO": "Faster payment sent", "BGC": "Bank credit", "ATM": "Cash withdrawal",
+    "TFR": "Transfer", "CHQ": "Cheque", "CHAPS": "CHAPS payment", "CHG": "Charge", "INT": "Interest",
+}
+
+
+def worded_type_labels(st: Statement) -> List[TransactionRow]:
+    """raw_narration starts with the words this layout prints, not the code."""
+    return [r.model_copy(update={"raw_narration": UK_TYPE_WORDS[c] + r.raw_narration[len(c):]})
+            for r, c in zip(st.rows, st.type_codes)]
+
+
+def uk_ashcombe(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = worded_type_labels(st)
+    gbp = lambda x: fmt(x, "£")
+    credits, debits = _sums(st)
+    s, t = st.period_start, st.period_end
+
+    def page(p, a, b, n):
+        h = [f'<p><span class="bank">Ashcombe Building Society</span><br>FlexiAccount &nbsp; '
+             f'Statement period {s.day} {s.strftime("%b %Y")} to {t.day} {t.strftime("%b %Y")}<br>'
+             f'Sort code {st.sort_code} &nbsp; Account no {st.account_no} &nbsp; Page {p + 1} of {n}</p>']
+        if p == 0:
+            h.append(_address(st))
+            h.append("<table>" + _tr(["Start balance", gbp(st.opening)], 1) + _tr(["Money in", gbp(credits)], 1)
+                     + _tr(["Money out", gbp(debits)], 1) + _tr(["End balance", gbp(st.closing)], 1) + "</table>")
+        h.append(_head([("Date", 10, False), ("Transaction", 48, False), ("Money in", 14, True),
+                        ("Money out", 14, True), ("Balance", 14, True)]))
+        prev = None
+        for r, code in zip(rows[a:b], st.type_codes[a:b]):
+            word = UK_TYPE_WORDS[code]
+            shown = date.fromisoformat(r.date).strftime("%d%b").upper() if r.date != prev else ""
+            prev = r.date
+            h.append(_tr([shown, f"{word}<br>{e(r.raw_narration[len(word) + 1:])}",
+                          gbp(r.credit) if r.credit else "", gbp(r.debit) if r.debit else "",
+                          gbp(r.running_balance)], 3))
+        h.append('</table><p class="small">Ashcombe Building Society. Synthetic document for testing.</p>')
+        return "".join(h)
+
+    return _render(rng, len(rows), "a4", page)
+
+
+# ------------------------------------------------------ held out: test only
+
+def us_ridgeway(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    rows = st.rows
+    drcr = lambda x: fmt(abs(Decimal(str(x)))) + (" DR" if x < 0 else " CR")
+
+    def page(p, a, b, n):
+        h = [f'<p><span class="bank">Ridgeway Savings Bank</span><br>Statement of account {st.account_no}<br>'
+             f'From {st.period_start.strftime("%m-%d-%Y")} through {st.period_end.strftime("%m-%d-%Y")} '
+             f'&nbsp; Page {p + 1}/{n}</p>']
+        if p == 0:
+            h.append(_address(st))
+        h.append(_head([("Date", 10, False), ("Activity", 52, False), ("Amount", 19, True), ("Balance", 19, True)]))
+        h.append(_tr(["", "Balance forward", "", drcr(st.opening if a == 0 else rows[a - 1].running_balance)], 2))
+        for r in rows[a:b]:
+            h.append(_tr([r.date[5:], e(r.raw_narration), drcr(r.credit or -r.debit), drcr(r.running_balance)], 2))
+        h.append('</table><p class="small">DR = debit, CR = credit. Ridgeway Savings Bank. Member FDIC. '
+                 'This is a synthetic document for testing.</p>')
+        return "".join(h)
+
+    return _render(rng, len(rows), "letter", page)
+
+
 class Template(NamedTuple):
     region: str
     render: Callable
     # Target rows in printed order, with balances the page does not print set to
     # null. None = the statement's own rows, every balance printed.
     labels: Optional[Callable[[Statement], List[TransactionRow]]] = None
+    newest_first: bool = False      # printed in reverse date order
 
 
 TEMPLATES: Dict[str, Template] = {
@@ -370,4 +595,13 @@ TEMPLATES: Dict[str, Template] = {
     "uk_northgate": Template("UK", uk_northgate),
     "uk_calderbrook": Template("UK", uk_calderbrook, day_end_labels),
     "us_larkmoor": Template("US", us_larkmoor, section_labels),
+    "us_pinecrest": Template("US", us_pinecrest, day_end_labels),
+    "us_redstone": Template("US", us_redstone),
+    "uk_westmere": Template("UK", uk_westmere, newest_first_labels, newest_first=True),
+    "uk_ashcombe": Template("UK", uk_ashcombe, worded_type_labels),
+}
+
+# Test only. Not built unless named with --templates.
+HELD_OUT: Dict[str, Template] = {
+    "us_ridgeway": Template("US", us_ridgeway),
 }
