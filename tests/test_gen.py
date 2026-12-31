@@ -54,7 +54,7 @@ def test_label_conventions():
     for r in rows:
         if r.payment_mode == "CARD":
             assert r.reference_id is None
-        if r.payment_mode in ("ACH", "ZELLE", "CHECK", "DIRECT_DEBIT", "FASTER_PAYMENT"):
+        if r.payment_mode in ("ACH", "ZELLE", "CHECK", "DIRECT_DEBIT", "FASTER_PAYMENT", "WIRE", "CHAPS"):
             assert r.reference_id and r.reference_id in r.raw_narration
         if r.category == "Tax_Government":
             assert r.tax_deductible_flag
@@ -298,3 +298,18 @@ def test_build_mixes_in_info_pages(tmp_path):
     assert all((p["kind"] == "transactions") == bool(p["target"]["transactions"]) for p in pairs)
     assert len({p["id"] for p in pairs}) == len(pairs)
     assert len(open(tmp_path / "statements.jsonl", encoding="utf8").readlines()) == 8
+
+
+@pytest.mark.parametrize("region, mode, n_styles", [("US", "WIRE", 4), ("UK", "CHAPS", 2)])
+def test_high_value_payments_are_common_and_varied(region, mode, n_styles):
+    rows = [r for s in range(100) for r in sample_statement(region, random.Random(s)).rows]
+    hits = [r for r in rows if r.payment_mode == mode]
+    assert len(hits) >= 40
+    assert min(sum(r.credit > 0 for r in hits), sum(r.debit > 0 for r in hits)) >= 10
+    assert len({r.raw_narration.split()[0] for r in hits} - {"Outgoing"}) == n_styles
+    for r in hits:
+        assert r.clean_merchant.upper() in r.raw_narration.upper()
+        if r.category != "Transfer":
+            assert r.category == ("Other_Income" if r.credit else "Other")
+    fees = [r for r in rows if r.raw_narration.upper().endswith("FEE") and mode in r.raw_narration.upper()]
+    assert fees and all((r.payment_mode, r.category) == ("OTHER", "Bank_Fees") for r in fees)

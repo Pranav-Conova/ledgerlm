@@ -208,7 +208,7 @@ def uk_northgate(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[i
             h.append("".join(t))
             h.append('<p class="small">Northgate Bank plc. Synthetic document for testing. '
                      'Key: DD Direct Debit, SO Standing Order, FPI/FPO Faster Payment in/out, '
-                     'BGC Bank Giro Credit, VIS Visa, ))) Contactless, TFR Transfer, CHQ Cheque.</p>')
+                     'BGC Bank Giro Credit, VIS Visa, ))) Contactless, TFR Transfer, CHQ Cheque, CHP CHAPS.</p>')
             out.append("".join(h))
         try:
             return render_pages(out, _css(font, size), "a4"), ranges
@@ -518,7 +518,7 @@ UK_TYPE_WORDS = {
     "VIS": "Visa purchase", ")))": "Contactless payment", "DEB": "Debit card payment",
     "DD": "Direct debit", "SO": "Standing order", "FPI": "Faster payment received",
     "FPO": "Faster payment sent", "BGC": "Bank credit", "ATM": "Cash withdrawal",
-    "TFR": "Transfer", "CHQ": "Cheque", "CHAPS": "CHAPS payment", "CHG": "Charge", "INT": "Interest",
+    "TFR": "Transfer", "CHQ": "Cheque", "CHAPS": "CHAPS payment", "CHP": "CHAPS payment", "CHG": "Charge", "INT": "Interest",
 }
 
 

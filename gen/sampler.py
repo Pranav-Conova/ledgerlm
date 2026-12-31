@@ -12,8 +12,13 @@ Labelling conventions (the model learns these, so they must be consistent):
 - payment_mode: the rail the line shows (PayPal pull = ACH, card swipe = CARD).
 - reference_id: the bank-printed ID (PPD/WEB ID, trace no., check no., DD
   mandate, FPS id); None for card lines.
+  A wire line can print several IDs (IMAD, SRF#, TRN); the label is the TRN.
+- category of a wire/CHAPS payment: Transfer for a person (as for Zelle/FPS),
+  Other_Income from a firm, Other to a firm. The bank's fee for it is a separate
+  row: payment_mode OTHER, category Bank_Fees.
 - tax_deductible_flag: True for Tax_Government and catalog `business` merchants.
 """
+import math
 import random
 import string
 from dataclasses import dataclass, field
@@ -74,6 +79,8 @@ class _Gen:
         # one bank house-style per statement, as real banks are consistent
         self.card_style = rng.randrange(4)
         self.ach_style = rng.randrange(3)
+        self.wire_style = rng.randrange(4)
+        self.chaps_code = rng.choice(["CHAPS", "CHP"])
         self.city, self.state = rng.choice(C.US_CITIES)
         self.town = rng.choice(C.UK_TOWNS)
         self.card4 = f"{rng.randrange(10000):04d}"
@@ -95,7 +102,6 @@ class _Gen:
         if m.lo == m.hi:
             return money(m.lo)
         # log-uniform: small purchases are more common than big ones
-        import math
         v = math.exp(self.r.uniform(math.log(m.lo), math.log(m.hi)))
         return money(v)
 
@@ -149,6 +155,40 @@ class _Gen:
         self.add(day=d, amount=amt, is_credit=credit, raw=raw, mode="ACH", ref=ref,
                  merchant=merchant, category=category, business=business)
 
+    def high_value(self, payers: List[str], payees: List[str]) -> Tuple[bool, str, str, Decimal]:
+        """(is_credit, counterparty, category, amount) for a wire or CHAPS payment."""
+        r = self.r
+        credit = r.random() < 0.45
+        if r.random() < 0.35:
+            name, cat = " ".join(self.person()), "Transfer"
+        else:
+            name, cat = (r.choice(payers), "Other_Income") if credit else (r.choice(payees), "Other")
+        return credit, name, cat, money(math.exp(r.uniform(math.log(800), math.log(60000))))
+
+    def us_wire(self):
+        r = self.r
+        credit, name, cat, amt = self.high_value(C.US_WIRE_PAYERS, C.US_WIRE_PAYEES)
+        d, who, bank = self.day(), name.upper(), r.choice(C.US_WIRE_BANKS)
+        s = self.wire_style
+        if s == 0:
+            ref = self.alnum(12)
+            raw = f"WIRE TRANSFER {'CREDIT FROM' if credit else 'DEBIT TO'} {who} REF {ref}"
+        elif s == 1:
+            ref = self.digits(10) + "FF"
+            raw = (f"FEDWIRE {'CREDIT' if credit else 'DEBIT'} VIA: {bank}/{self.digits(9)} {'B/O' if credit else 'A/C'}: {who} "
+                   f"IMAD: {d.strftime('%m%d')}{self.alnum(8)}{self.digits(6)} TRN: {ref}")
+        elif s == 2:
+            ref = d.strftime("%y%m%d") + self.digits(6)
+            raw = f"WT FED#{self.digits(5)} {bank} /{'ORG' if credit else 'BNF'}={who} SRF# {self.alnum(14)} TRN#{ref}"
+        else:
+            ref = self.digits(9)
+            raw = f"{'Incoming' if credit else 'Outgoing'} {r.choice(['Domestic', 'International'])} Wire {name} {ref}"
+        self.add(day=d, amount=amt, is_credit=credit, raw=raw, mode="WIRE", ref=ref, merchant=name, category=cat)
+        if r.random() < 0.5:
+            self.add(day=d, amount=money(r.choice([15, 18] if credit else [25, 30, 35, 45])), is_credit=False,
+                     raw=f"{'INCOMING' if credit else 'OUTGOING'} WIRE {r.choice(['FEE', 'TRANSFER FEE'])}",
+                     mode="OTHER", ref=None, merchant="", category="Bank_Fees")
+
     def build_us(self):
         r = self.r
         # income: biweekly or monthly payroll
@@ -198,12 +238,9 @@ class _Gen:
             self.add(day=self.day(), amount=money(r.uniform(25, 900)), is_credit=False,
                      raw=r.choice([f"CHECK {n}", f"CHECK # {n}", f"CHECK NO. {n}"]), mode="CHECK",
                      ref=n, merchant="", category="Other")
-        if r.random() < 0.12:                      # incoming wire
-            f, l = self.person()
-            ref = self.alnum(12)
-            self.add(day=self.day(), amount=money(r.uniform(500, 6000)), is_credit=True,
-                     raw=f"WIRE TRANSFER CREDIT FROM {f.upper()} {l.upper()} REF {ref}", mode="WIRE",
-                     ref=ref, merchant=f"{f} {l}", category="Other_Income")
+        # Wires are far rarer than this in real accounts; oversampled so the model sees enough.
+        for _ in range(r.choice([0, 0, 0, 1, 1, 2])):
+            self.us_wire()
         if r.random() < 0.4:                       # fee
             raw = r.choice(["MONTHLY SERVICE FEE", "OUT-OF-NETWORK ATM FEE", "OVERDRAFT FEE",
                             "FOREIGN TRANSACTION FEE", "PAPER STATEMENT FEE"])
@@ -281,10 +318,15 @@ class _Gen:
         if r.random() < 0.15:
             n = self.digits(6)
             self.uk("CHQ", n, self.day(), money(r.uniform(20, 600)), False, "CHECK", n, "", "Other")
-        if r.random() < 0.05:
-            ref = self.alnum(10)
-            self.uk("CHAPS", f"HARGREAVES SOLICITORS {ref}", self.day(), money(r.uniform(2000, 15000)),
-                    False, "CHAPS", ref, "Hargreaves Solicitors", "Other")
+        for _ in range(r.choice([0, 0, 0, 1, 1, 2])):      # oversampled, like US wires
+            credit, name, cat, amt = self.high_value(C.UK_CHAPS_PAYERS, C.UK_CHAPS_PAYEES)
+            d, ref = self.day(), self.alnum(r.choice([8, 10, 16]))
+            who = [name.upper(), f"{'FROM' if credit else 'TO'} {name.upper()}",
+                   f"{name.upper()} REF", f"{'RECEIVED FROM' if credit else 'SENT TO'} {name.upper()} REF"][self.wire_style]
+            self.uk(self.chaps_code, f"{who} {ref}", d, amt, credit, "CHAPS", ref, name, cat)
+            if not credit and r.random() < 0.5:
+                self.uk("CHG", r.choice(["CHAPS FEE", "CHAPS TRANSFER FEE"]), d, money(r.choice([15, 20, 25, 30])),
+                        False, "OTHER", None, "", "Bank_Fees")
         if r.random() < 0.3:
             raw = r.choice(["NON-STERLING TRANSACTION FEE", "ARRANGED OVERDRAFT INTEREST", "MONTHLY ACCOUNT FEE"])
             self.uk("CHG", raw, self.end, money(r.choice([0.99, 2.75, 3, 5.5])), False, "OTHER", None, "", "Bank_Fees")

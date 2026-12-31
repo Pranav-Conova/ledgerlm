@@ -203,3 +203,15 @@ CATALOG: Dict[str, Dict[str, List[Merchant]]] = {
     "US": {"card": US_CARD, "subs": US_SUBS, "bills": US_ACH_BILLS},
     "UK": {"card": UK_CARD, "subs": UK_SUBS, "bills": UK_DD_BILLS},
 }
+
+# ------------------------------------------- high-value payments (WIRE, CHAPS)
+# Fictional firms. Printed in upper case; these are the clean names.
+US_WIRE_PAYEES = ["Clearwater Title Company", "Summit Escrow Services", "Lakeside Settlement Group",
+                  "Brightline Auto Imports", "Hollis & Grant Attorneys", "Cedar Ridge Builders"]
+US_WIRE_PAYERS = ["Tidewater Consulting Group", "Blue Mesa Partners", "Orchard Lane Holdings",
+                  "Keystone Estate Services", "Larkspur Capital", "Granite Peak Advisors"]
+US_WIRE_BANKS = ["FIRST PLAINS BANK", "PRAIRIE VALLEY TRUST", "COASTAL NATIONAL BANK", "MIDLAND STATE BANK"]
+UK_CHAPS_PAYEES = ["Hargreaves Solicitors", "Penrose & Vale Conveyancing", "Ashdown Legal",
+                   "Fairfield Property Lawyers", "Kingsmead Car Sales", "Whitmore Building Contractors"]
+UK_CHAPS_PAYERS = ["Marlow & Finch Solicitors", "Stonebridge Conveyancing", "Eastgate Probate Services",
+                   "Thornbury Investments", "Redcliffe Consulting", "Hartwell Estates"]

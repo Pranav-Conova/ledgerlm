@@ -41,6 +41,7 @@
   <li><a href="#sections">Template 4: rows grouped by section</a></li>
   <li><a href="#more">Templates 5 to 8, and one held out</a></li>
   <li><a href="#empty">Pages where the right answer is nothing</a></li>
+  <li><a href="#rare">More wires and CHAPS payments</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -217,7 +218,7 @@ Automated checks prove data is <i>consistent</i>, not that it's <i>sensible</i>.
 <pre><code>CARD 5476   ACH 726   DIRECT_DEBIT 485   CASH 207   OTHER 156   ZELLE 144
 FASTER_PAYMENT 137   INTERNAL_TRANSFER 106   BACS 100   STANDING_ORDER 64
 CHECK 48   WIRE 9   CHAPS 8</code></pre>
-<p>Card lines are ~70%, close to real current accounts. But WIRE and CHAPS have under 10 examples each, which is too few for the model to learn them reliably. We'll boost rare classes when we build the final training mix rather than distort single statements.</p>
+<p>Card lines are ~70%, close to real current accounts. But WIRE and CHAPS have under 10 examples each, which is too few for the model to learn them reliably. The first plan was to boost them only in the final training mix. That would have repeated the same few lines, so we changed the generator instead: see <a href="#rare">section 16</a>.</p>
 
 <!-- ───────────────────────────────────────────── -->
 <h2 id="nulls">12. Template 3: when the bank hides the balance</h2>
@@ -309,15 +310,32 @@ Daily ledger balances
 <p>The build adds one such page for every 4 statements (<code>--info-every</code>). Build <code>data/synthetic/v4</code>: <b>2,789 pages, of which 200 (7%) have no transactions</b>. The other 2,589 are the same as in v3.</p>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">16. Known gaps (next steps of this phase)</h2>
+<h2 id="rare">16. More wires and CHAPS payments</h2>
+<p>These carry the largest amounts on a statement, so a mistake costs the most. The model needs many different examples, not the same nine repeated.</p>
+<table>
+  <tr><th></th><th class="num">Different rows before</th><th class="num">Now (v5)</th><th>Wordings</th></tr>
+  <tr><td>WIRE</td><td class="num">9</td><td class="num">59</td><td>4 styles, one per statement</td></tr>
+  <tr><td>CHAPS</td><td class="num">8</td><td class="num">77</td><td>4 styles, under the code <code>CHAPS</code> or <code>CHP</code></td></tr>
+</table>
+<p>One wire line can hold several IDs:</p>
+<pre><code>WT FED#89660 FIRST PLAINS BANK /ORG=TIDEWATER CONSULTING GROUP SRF# 7VFCSUUHVI8P5S TRN#260702384455</code></pre>
 <ul>
-  <li><b>Rare payment modes.</b> v3 has only 9 different WIRE rows and 8 CHAPS rows, each repeated in four layouts.</li>
+  <li><b>The reference is always the TRN.</b> The other IDs are decoys. So is the bank's name: the merchant is Tidewater Consulting Group.</li>
+  <li><b>The fee is its own row.</b> <code>INCOMING WIRE FEE</code> contains the word "wire", but it is a bank fee, not a wire.</li>
+  <li><b>We fixed an inconsistent label.</b> A wire from a person was <code>Other_Income</code>, while a Zelle payment from a person was <code>Transfer</code>. Both are now <code>Transfer</code>.</li>
+</ul>
+<p>Wires are much more common here than in real accounts. That is deliberate for training. Test scores must be reported per payment type, or this mix would skew the average.</p>
+<p>Build <code>data/synthetic/v5</code>: <b>800 statements, 2,699 pages (200 without transactions), 33,456 rows</b>. Changing the generator changes what each seed produces, so page excerpts in earlier sections come from older builds.</p>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">17. Known gaps (next steps of this phase)</h2>
+<ul>
   <li><b>No scanned/OCR noise</b> yet: everything is born-digital text.</li>
   <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">17. Check yourself</h2>
+<h2 id="quiz">18. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -333,7 +351,7 @@ Daily ledger balances
 
 <footer>
   Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>tests/test_gen.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v4</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --out data/synthetic/v5</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>
