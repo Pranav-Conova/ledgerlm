@@ -12,6 +12,11 @@ Every pair passes three gates or the build fails loudly:
   2. audit     rows reconcile page by page, and the last page lands on the closing balance
   3. visible   every amount and non-null balance string appears in the page text,
                so the text and target really describe the same rows
+
+With --scan-share, that share of pages is replaced by the OCR text of a synthetic
+scan (gen/scan.py). A scan that lost an amount or date is not used and the clean
+page stays. `scan` holds the damage level, or null for a clean page. A misread ID
+is copied into that pair's target; statements.jsonl keeps the true one.
 """
 import argparse
 import json
@@ -21,12 +26,15 @@ from concurrent.futures import ProcessPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 
+import pymupdf
+
 from ledgerlm.audit import audit_rows
 from ledgerlm.extract import pdf_pages_text
 from ledgerlm.schema import StatementChunkOutput
 
 from .info_pages import render_info
 from .sampler import sample_statement
+from .scan import scanned_text
 from .templates import HELD_OUT, TEMPLATES, fmt
 
 
@@ -34,7 +42,25 @@ class GateError(AssertionError):
     pass
 
 
-def build_statement(template: str, seed: int):
+def _add_scans(pdf: bytes, pairs: list, share: float) -> None:
+    """Swap a share of the pages for their scanned version, in place."""
+    for p in pairs:
+        # own random stream: turning scans on does not change the statements
+        rng = random.Random(f"scan/{p['id']}")
+        p["scan"] = None
+        if rng.random() >= share:
+            continue
+        rows = StatementChunkOutput(**p["target"]).transactions
+        with pymupdf.open("pdf", pdf) as doc:
+            got = scanned_text(doc[p["page"] - 1], p["input"], rows, rng)
+        if got:
+            p["input"], shown, p["scan"] = got
+            p["target"] = json.loads(StatementChunkOutput(transactions=shown).model_dump_json())
+        else:
+            p["scan_failed"] = True
+
+
+def build_statement(template: str, seed: int, scan_share: float = 0.0):
     region, render, labels, newest_first = {**TEMPLATES, **HELD_OUT}[template]
     rng = random.Random(seed)
     st = sample_statement(region, rng)
@@ -75,6 +101,7 @@ def build_statement(template: str, seed: int):
             "target": json.loads(target.model_dump_json()),
         })
     pairs.sort(key=lambda x: x["page"])
+    _add_scans(pdf, pairs, scan_share)
     stmt = {
         "id": f"{template}-{seed:06d}", "template": template, "region": region,
         "currency": st.currency, "period": [st.period_start.isoformat(), st.period_end.isoformat()],
@@ -85,7 +112,7 @@ def build_statement(template: str, seed: int):
     return pdf, pairs, stmt
 
 
-def build_info(template: str, seed: int):
+def build_info(template: str, seed: int, scan_share: float = 0.0):
     """One page with no transactions; the target is an empty list."""
     region, _, _, newest_first = {**TEMPLATES, **HELD_OUT}[template]
     rng = random.Random(seed)
@@ -102,12 +129,13 @@ def build_info(template: str, seed: int):
         "input": texts[0],
         "target": json.loads(StatementChunkOutput(transactions=[]).model_dump_json()),
     }
+    _add_scans(pdf, [pair], scan_share)
     return pdf, [pair], None
 
 
 def _build(job):
-    fn, template, seed = job
-    return fn(template, seed)
+    fn, *args = job
+    return fn(*args)
 
 
 def main(argv=None):
@@ -120,17 +148,19 @@ def main(argv=None):
     ap.add_argument("--keep-pdf", action="store_true")
     ap.add_argument("--info-every", type=int, default=4,
                     help="add one page with no transactions per this many statements (0 = none)")
+    ap.add_argument("--scan-share", type=float, default=0.0,
+                    help="share of pages to turn into OCR text, e.g. 0.1 (needs Tesseract; ~4 s of CPU a page)")
     ap.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
     a = ap.parse_args(argv)
 
     out = Path(a.out)
     (out / "pdf").mkdir(parents=True, exist_ok=True) if a.keep_pdf else out.mkdir(parents=True, exist_ok=True)
-    n_pairs = n_rows = n_info = 0
+    n_pairs = n_rows = n_info = n_scan = n_failed = 0
     jobs = []
     for t in a.templates:
-        jobs += [(build_statement, t, a.seed + i) for i in range(a.n)]
+        jobs += [(build_statement, t, a.seed + i, a.scan_share) for i in range(a.n)]
         if a.info_every:
-            jobs += [(build_info, t, a.seed + i) for i in range(0, a.n, a.info_every)]
+            jobs += [(build_info, t, a.seed + i, a.scan_share) for i in range(0, a.n, a.info_every)]
     workers = a.workers if len(jobs) >= 100 else 1      # starting processes costs more than a small build
     pool = ProcessPoolExecutor(workers) if workers > 1 else None
     # both kinds of map keep job order, so the files do not depend on the worker count
@@ -141,6 +171,8 @@ def main(argv=None):
             if a.keep_pdf:
                 (out / "pdf" / f"{stmt['id'] if stmt else pairs[0]['id']}.pdf").write_bytes(pdf)
             for p in pairs:
+                n_scan += p["scan"] is not None
+                n_failed += p.pop("scan_failed", False)
                 fp.write(json.dumps(p, ensure_ascii=False) + "\n")
             if stmt:
                 fs.write(json.dumps(stmt, ensure_ascii=False) + "\n")
@@ -150,7 +182,7 @@ def main(argv=None):
             n_pairs += len(pairs)
     if pool:
         pool.shutdown()
-    print(f"{len(a.templates) * a.n} statements, {n_pairs} pages/pairs ({n_info} without transactions), {n_rows} rows -> {out}")
+    print(f"{len(a.templates) * a.n} statements, {n_pairs} pages/pairs ({n_info} without transactions), {n_rows} rows, {n_scan} scanned ({n_failed} scans rejected) -> {out}")
 
 
 if __name__ == "__main__":

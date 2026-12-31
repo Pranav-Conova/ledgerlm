@@ -23,7 +23,7 @@
 <body>
 <main>
 
-<p class="label">Progress report · 30 December 2026 · <a href="index.html">all phases</a></p>
+<p class="label">Progress report · 31 December 2026 · <a href="index.html">all phases</a></p>
 <h1>Where the project stands</h1>
 <p class="lede">We are teaching a small AI model to read bank statement PDFs and turn them into a clean table. So far we have built the lesson material and the marking system. The model itself has not been trained yet.</p>
 
@@ -141,12 +141,13 @@ It only checks money. A wrong shop name, date or category still passes. When a b
 
 <h3>How much we have</h3>
 <div class="scroll"><table>
-  <tr><th>Latest build (v5)</th><th class="num">Count</th></tr>
+  <tr><th>Latest build (v6)</th><th class="num">Count</th></tr>
   <tr><td>Fake statements</td><td class="num">800</td></tr>
   <tr><td>Pages, which are the exercises</td><td class="num">2,699</td></tr>
   <tr><td>Pages with no transactions (included above)</td><td class="num">200</td></tr>
+  <tr><td>Pages read from a fake scan (included above)</td><td class="num">179</td></tr>
   <tr><td>Transaction rows</td><td class="num">33,456</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">126 of 126</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">140 of 140</td></tr>
 </table></div>
 <div class="note"><strong>The variety is smaller than 33,456 sounds</strong>
 All four US styles draw the same invented months, and so do all four UK styles. That leaves 8,364 generated transactions, each shown in four layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
@@ -171,7 +172,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 <ul>
   <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us.</li>
   <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,697 of 2,699 fit in the planned 4,096 word-pieces, and the longest needs 4,202. Real pages can be longer than ours, so we need some spare room.</li>
-  <li><b>Can it read scans?</b> Every practice PDF so far has clean digital text. We have no scanned or photographed pages.</li>
+  <li><b>Can it read scans?</b> We now practise on fake scans, but they are milder than the worst real ones, and we have no phone photos. Only real scans can answer this.</li>
 </ul>
 
 <h2 id="next">9. What happens next</h2>
@@ -182,7 +183,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
   <li class="done">Measure page length with the model's own word-piece counter</li>
   <li class="done">Add pages with no transactions, where the right answer is an empty list</li>
   <li class="done">Add more rare payment types: WIRE went from 9 to 59 different examples, and CHAPS from 8 to 77</li>
-  <li>Add scan-like noise</li>
+  <li class="done">Add scan-like noise</li>
   <li>Write answers by hand for 5 outside sample PDFs, to use as a fair exam</li>
 </ul>
 <h3>Something only you can do</h3>
@@ -204,7 +205,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 </table></div>
 
 <footer>
-  Counts come from <code>data/synthetic/v5</code>. Tests were run and page lengths measured on 30 December 2026.<br>
+  Counts come from <code>data/synthetic/v6</code>. Tests were run and page lengths measured on 31 December 2026.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 

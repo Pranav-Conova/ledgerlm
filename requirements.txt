@@ -7,3 +7,6 @@ pytest
 pandas
 pyarrow
 tokenizers>=1.0
+pillow
+numpy
+# Scanned pages also need the Tesseract program: winget install tesseract-ocr.tesseract
