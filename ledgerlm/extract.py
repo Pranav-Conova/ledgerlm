@@ -58,8 +58,31 @@ def words_to_text(words: Sequence[Word], left: float = 0.0) -> str:
     return "\n".join(out)
 
 
+def _upright_words(page: "pymupdf.Page") -> List[Word]:
+    """Words of the page without watermarks and sideways margin notes.
+
+    Rotated text has no row of its own, so its words would land inside
+    transaction rows ("20 Sep SYNTHETIC Chats"). If most of the page is rotated,
+    the page itself is sideways, so everything is kept.
+    """
+    tp = page.get_textpage(flags=FLAGS)
+    words = page.get_text("words", textpage=tp)
+    rotated = {
+        (block["number"], i)
+        for block in page.get_text("dict", textpage=tp)["blocks"]
+        for i, line in enumerate(block.get("lines", []))
+        if line["dir"][0] < 0.99
+    }
+    upright = [w for w in words if (w[5], w[6]) not in rotated]
+    # A page holding only a watermark is blank: compare lines, not words.
+    lines = {(w[5], w[6]) for w in words}
+    if len(rotated & lines) > max(2, len(lines) // 2):
+        upright = words
+    return [tuple(w[:5]) for w in upright]
+
+
 def page_text(page: "pymupdf.Page") -> str:
-    words = [tuple(w[:5]) for w in page.get_text("words", flags=FLAGS)]
+    words = _upright_words(page)
     if not words:
         return ""
     left = min(w[0] for w in words)

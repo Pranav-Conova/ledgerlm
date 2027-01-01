@@ -1,0 +1,100 @@
+﻿statement,page,date,raw_narration,clean_merchant,payment_mode,reference_id,debit,credit,running_balance,category,accept
+bsb-001,2,2025-01-01,Paynow from PAYNOW TRANSFER 8373579 TO: Corp Holdings P4583998QR,Corp Holdings,OTHER,8373579,,1902.69,17353.44,Other_Income,
+bsb-001,2,2025-01-01,Paynow PAYNOW TO 9547491 TO: Guardian Health & Beauty,Guardian,OTHER,9547491,70.64,,17282.80,Healthcare_Medical,clean_merchant=Guardian Health & Beauty;category=Personal_Care|Shopping_Retail
+bsb-001,2,2025-01-01,Fast debit PAYNOW TRANSFER 7246426 TO: SP Group OTHER,SP Group,OTHER,7246426,14.47,,17268.33,Utilities_Bills,
+bsb-001,2,2025-01-01,Paynow received PAYNOW TRANSFER 2141011 TO: Original Merchant,Original Merchant,OTHER,2141011,,69.63,17337.96,Other_Income,
+bsb-001,2,2025-01-12,Fast received PAYNOW 5979135 TO: Employer Pte Ltd P1377026QR OTHER,Employer,OTHER,5979135,,29.83,17367.79,Other_Income,clean_merchant=Employer Pte Ltd;category=Salary_Income
+bsb-001,2,2025-01-17,Paynow qr PAYNOW 9348807 TO: Cold Storage Singapore Pte Ltd P1185585QR,Cold Storage,OTHER,9348807,528.75,,16839.04,Groceries,clean_merchant=Cold Storage Singapore|Cold Storage Singapore Pte Ltd
+bsb-001,2,2025-01-26,Paynow qr PAYNOW QR 9752510 TO: Lazada Group,Lazada,OTHER,9752510,218.18,,16620.86,Shopping_Retail,clean_merchant=Lazada Group
+bsb-001,2,2025-01-27,Paynow PAYNOW QR 1564488 TO: Grab Holdings P2765200QR,Grab,OTHER,1564488,45.89,,16574.97,Transport,clean_merchant=Grab Holdings;category=Food_Dining
+bsb-001,2,2025-01-28,Paynow qr PAYNOW TO 1681972 TO: Cold Storage Singapore Pte Ltd P4519868QR,Cold Storage,OTHER,1681972,15.18,,16559.79,Groceries,clean_merchant=Cold Storage Singapore|Cold Storage Singapore Pte Ltd
+bsb-001,2,2025-01-28,Paynow to PAYNOW TO 5967276 TO: H&M Hennes & Mauritz,H&M,OTHER,5967276,36.29,,16523.50,Shopping_Retail,clean_merchant=H&M Hennes & Mauritz
+bsb-001,2,2025-01-30,Fast debit PAYNOW TO 9521556 TO: Sheng Siong Group Ltd P4825006QR OTHER,Sheng Siong,OTHER,9521556,1230.27,,15293.23,Groceries,clean_merchant=Sheng Siong Group|Sheng Siong Group Ltd
+bsb-001,2,2025-01-31,Fast PAYNOW TRANSFER 6622105 TO: McDonald's Restaurants Pte Ltd P9971842QR OTHER,McDonald's,OTHER,6622105,22.00,,15271.23,Food_Dining,clean_merchant=McDonald's Restaurants|McDonald's Restaurants Pte Ltd
+bsb-002,3,2025-09-01,UBER TRIP REF: 775648 Chevron station #0441 38.2gal premium,Uber,CARD,,531.56,,,Transport,reference_id=775648
+bsb-002,3,2025-09-07,WHOLE FOODS MARKET REF: 369975 Walmart Supercenter #0441 self-checkout txn,Whole Foods Market,CARD,,1124.43,,,Groceries,reference_id=369975
+bsb-002,3,2025-09-08,CHIPOTLE MEXICAN McDonald's #8841 receipt 44-2019-US,Chipotle,CARD,,5.32,,,Food_Dining,clean_merchant=Chipotle Mexican
+bsb-002,3,2025-09-10,APPLE.COM/BILL REF: 945454 Netflix US monthly standard 4K plan USD,Apple,CARD,,293.13,,,Subscriptions,reference_id=945454
+bsb-002,3,2025-09-12,REWARDS REDEMPTION Chase Ultimate Rewards credit ref CUR-8841,,OTHER,,,13.84,,Other_Income,clean_merchant=Chase|Chase Ultimate Rewards;payment_mode=CARD;reference_id=CUR-8841
+bsb-002,3,2025-09-13,STARBUCKS COFFEE DoorDash order #DD-44920-NYC ETA 35min,Starbucks,CARD,,1520.75,,,Food_Dining,clean_merchant=Starbucks Coffee
+bsb-002,3,2025-09-13,WALMART SUPERCENTER Kroger store #8841 receipt 44-2019-US,Walmart,CARD,,28.13,,,Shopping_Retail,clean_merchant=Walmart Supercenter;category=Groceries
+bsb-002,3,2025-09-13,SPOTIFY USA REF.: POS-188972 Hulu No Ads monthly subscription USD,Spotify,CARD,,8.52,,,Subscriptions,clean_merchant=Spotify USA;reference_id=POS-188972
+bsb-002,3,2025-09-17,TARGET STORE Trader Joe's receipt #TJ-44920-US store 421,Target,CARD,,1912.64,,,Shopping_Retail,clean_merchant=Target Store
+bsb-002,3,2025-09-21,APPLE.COM/BILL Hulu No Ads monthly subscription USD,Apple,CARD,,1095.48,,,Subscriptions,
+bsb-002,3,2025-09-23,NETFLIX.COM Uber trip UBR-4421-002-NYC receipt,Netflix,CARD,,30.21,,,Subscriptions,
+bsb-002,3,2025-09-26,CLOTHING STORE Gap Factory receipt #GAP-44920-NY store 88,Clothing Store,CARD,,42.22,,,Shopping_Retail,
+bsb-002,3,2025-09-26,SPOTIFY USA Netflix US monthly standard 4K plan USD,Spotify,CARD,,5.08,,,Subscriptions,clean_merchant=Spotify USA
+bsb-002,3,2025-09-26,WALGREENS Walgreens store #0441 script fill #WLG-8841,Walgreens,CARD,,1065.49,,,Healthcare_Medical,
+bsb-002,3,2025-09-28,COSTCO WHOLESALE REF.: POS-402448 Kroger store #8841 receipt 44-2019-US,Costco,CARD,,36.47,,,Groceries,clean_merchant=Costco Wholesale;category=Shopping_Retail;reference_id=POS-402448
+bsb-003,1,2025-05-01,THOMAS DE GROOT BINNENKOMENDE OVERBOEKING NL17THOM6025479805,Thomas de Groot,OTHER,,,114.83,,Transfer,
+bsb-003,1,2025-05-02,PIETER BOS SALARISBETALING NL55PIET1083224727,Pieter Bos,OTHER,,,67.97,,Salary_Income,
+bsb-003,1,2025-05-07,Jumbo SEPA DEBIT NL73JXXX3432486615,Jumbo,DIRECT_DEBIT,,218.55,,,Groceries,
+bsb-003,1,2025-05-07,Zalando NL TIKKIE BETAALD NL99ZNLX1792129364,Zalando,OTHER,,14.57,,,Shopping_Retail,clean_merchant=Zalando NL
+bsb-003,1,2025-05-08,Q8 ATM NL97QXXX5764147254,Q8,CASH,,337.56,,,ATM_Cash,clean_merchant=;category=Transport
+bsb-003,1,2025-05-09,JAN JANSEN SALARISBETALING NL92JANJ6922520543,Jan Jansen,OTHER,,,5624.95,,Salary_Income,
+bsb-003,1,2025-05-10,VERZEKERING PREMIE SEPA INCASSO NL62VERZ3742218950,,DIRECT_DEBIT,,858.91,,,Insurance,clean_merchant=Verzekering Premie|Verzekering
+bsb-003,1,2025-05-11,DAAN DE VRIES SALARISBETALING NL14DAAN2128810541,Daan de Vries,OTHER,,,138.59,,Salary_Income,
+bsb-003,1,2025-05-12,Etos SEPA INCASSO NL77EXXX8256872349,Etos,DIRECT_DEBIT,,6.90,,,Healthcare_Medical,category=Personal_Care|Shopping_Retail
+bsb-003,1,2025-05-15,Bol.com TIKKIE BETAALD NL79BXXX7077561172,Bol.com,OTHER,,1450.77,,,Shopping_Retail,
+bsb-003,1,2025-05-15,Thuisbezorgd IDEAL BETALING NL75TXXX9795078158,Thuisbezorgd,OTHER,,578.30,,,Food_Dining,
+bsb-003,1,2025-05-15,McDonald's Nederland BETAALVERZOEK NL84MDNX6839533434,McDonald's,OTHER,,392.08,,,Food_Dining,clean_merchant=McDonald's Nederland
+bsb-003,1,2025-05-21,Jumbo TIKKIE BETAALD NL87JXXX7965341615,Jumbo,OTHER,,482.22,,,Groceries,
+bsb-003,1,2025-05-22,Vattenfall Nederland SEPA DEBIT,Vattenfall,DIRECT_DEBIT,,19.40,,,Utilities_Bills,clean_merchant=Vattenfall Nederland
+bsb-003,2,2025-05-22,SANNE BOS BIJSCHRIJVING NL46SANN9170154372,Sanne Bos,OTHER,,,37.04,,Transfer,
+bsb-003,2,2025-05-24,Eneco DOORLOPENDE MACHTIGING NL21EXXX7342322726,Eneco,DIRECT_DEBIT,,890.43,,,Utilities_Bills,
+bsb-003,3,2025-05-27,Jumbo ATM NL39JXXX5818282551,Jumbo,CASH,,338.26,,,ATM_Cash,clean_merchant=;category=Groceries
+bsb-003,3,2025-05-27,McDonald's Nederland ACCEPTGIRO NL44MDNX4935101248,McDonald's,OTHER,,183.45,,,Food_Dining,clean_merchant=McDonald's Nederland
+bsb-003,3,2025-05-28,Albert Heijn PERIODIEKE OVERBOEKING NL28AHXX1239698894,Albert Heijn,STANDING_ORDER,,156.96,,,Groceries,payment_mode=OTHER
+bsb-003,3,2025-05-28,Albert Heijn GELDAUTOMAAT NL68AHXX7186082419,Albert Heijn,CASH,,592.96,,,ATM_Cash,clean_merchant=;category=Groceries
+bsb-003,3,2025-05-29,Zalando NL IDEAL NL98ZNLX6064401271,Zalando,OTHER,,15.29,,,Shopping_Retail,clean_merchant=Zalando NL
+bsb-003,3,2025-05-31,Ziggo OVERSCHRIJVING NL94ZXXX4358057468,Ziggo,OTHER,,91.81,,,Utilities_Bills,
+bsb-004,2,2025-09-01,Faster payment FASTER PAYMENT 8742522 TO: Deliveroo P3704085QR OTHER,Deliveroo,FASTER_PAYMENT,8742522,153.01,,42426.99,Food_Dining,
+bsb-004,2,2025-09-02,Fps payment FPS TRANSFER 4317616 TO: Watsons HK OTHER,Watsons,FASTER_PAYMENT,4317616,1932.00,,40494.99,Healthcare_Medical,clean_merchant=Watsons HK;category=Personal_Care|Shopping_Retail
+bsb-004,2,2025-09-03,Fps transfer FASTER PAYMENT 1105321 TO: Deliveroo P4161927QR OTHER,Deliveroo,FASTER_PAYMENT,1105321,292.69,,40202.30,Food_Dining,
+bsb-004,2,2025-09-05,Fps received FPS TRANSFER 4035786 TO: MPF OTHER,MPF,FASTER_PAYMENT,4035786,,298.25,40500.55,Other_Income,
+bsb-004,2,2025-09-06,Chats payment FPS PAYMENT 4665823 TO: MTR P4727275QR OTHER,MTR,FASTER_PAYMENT,4665823,1364.41,,39136.14,Transport,payment_mode=OTHER
+bsb-004,2,2025-09-07,Chats payment FPS PAYMENT 4342274 TO: Fortress OTHER,Fortress,FASTER_PAYMENT,4342274,392.44,,38743.70,Shopping_Retail,payment_mode=OTHER
+bsb-004,2,2025-09-12,Fps FASTER PAYMENT 5098032 TO: Deliveroo OTHER,Deliveroo,FASTER_PAYMENT,5098032,6510.43,,32233.27,Food_Dining,
+bsb-004,2,2025-09-13,Fps payment FASTER PAYMENT 4534921 TO: MTR OTHER,MTR,FASTER_PAYMENT,4534921,4771.08,,27462.19,Transport,
+bsb-004,2,2025-09-13,Chats payment FPS TRANSFER 7940237 TO: H&M HK OTHER,H&M,FASTER_PAYMENT,7940237,232.85,,27229.34,Shopping_Retail,clean_merchant=H&M HK;payment_mode=OTHER
+bsb-004,3,2025-09-14,Fps transfer FASTER PAYMENT 6757548 TO: McDonald's HK OTHER,McDonald's,FASTER_PAYMENT,6757548,181.62,,27047.72,Food_Dining,clean_merchant=McDonald's HK
+bsb-004,3,2025-09-14,Chats FASTER PAYMENT 9982744 TO: Zara HK P7818547QR OTHER,Zara,FASTER_PAYMENT,9982744,3554.02,,23493.70,Shopping_Retail,clean_merchant=Zara HK;payment_mode=OTHER
+bsb-004,3,2025-09-17,Fps payment FASTER PAYMENT 7869997 TO: Deliveroo OTHER,Deliveroo,FASTER_PAYMENT,7869997,4728.04,,18765.66,Food_Dining,
+bsb-004,3,2025-09-19,Fps received FPS PAYMENT 9214246 TO: Rating and Valuation OTHER,Rating and Valuation,FASTER_PAYMENT,9214246,,235.54,19001.20,Other_Income,clean_merchant=Rating and Valuation Department;category=Tax_Government
+bsb-004,3,2025-09-19,Fps FPS PAYMENT 9247994 TO: Amazon OTHER,Amazon,FASTER_PAYMENT,9247994,263.97,,18737.23,Shopping_Retail,
+bsb-004,3,2025-09-20,Chats FASTER PAYMENT 3559781 TO: H&M HK P8416130QR OTHER,H&M,FASTER_PAYMENT,3559781,373.11,,18364.12,Shopping_Retail,clean_merchant=H&M HK;payment_mode=OTHER
+bsb-004,3,2025-09-20,Fps transfer FASTER PAYMENT 6611800 TO: Mannings P6319019QR OTHER,Mannings,FASTER_PAYMENT,6611800,181.04,,149818.96,Healthcare_Medical,category=Personal_Care|Shopping_Retail
+bsb-004,4,2025-09-20,Chats received FPS PAYMENT 1748590 TO: MPF OTHER,MPF,FASTER_PAYMENT,1748590,,303.04,150122.00,Other_Income,payment_mode=OTHER
+bsb-004,4,2025-09-21,Fps payment FASTER PAYMENT 4056036 TO: PARKnSHOP OTHER,PARKnSHOP,FASTER_PAYMENT,4056036,11286.99,,138835.01,Groceries,
+bsb-004,4,2025-09-22,Fps FPS TRANSFER 5047871 TO: CLP Power P1063199QR OTHER,CLP Power,FASTER_PAYMENT,5047871,219.06,,138615.95,Utilities_Bills,
+bsb-004,4,2025-09-23,Faster payment received FPS 6678346 TO: HKTVmall OTHER,HKTVmall,FASTER_PAYMENT,6678346,,34690.79,173306.74,Other_Income,
+bsb-004,4,2025-09-23,Fps received FPS PAYMENT 3097388 TO: Rating and Valuation OTHER,Rating and Valuation,FASTER_PAYMENT,3097388,,506.03,173812.77,Other_Income,clean_merchant=Rating and Valuation Department;category=Tax_Government
+bsb-004,4,2025-09-24,Faster payment FPS 4492099 TO: Netflix P4851231QR OTHER,Netflix,FASTER_PAYMENT,4492099,3816.32,,169996.45,Subscriptions,
+bsb-004,4,2025-09-27,Fps FPS 9447144 TO: Wellcome P9473185QR OTHER,Wellcome,FASTER_PAYMENT,9447144,346.92,,169649.53,Groceries,
+bsb-004,4,2025-09-27,Fps credit FPS TRANSFER 6073478 TO: HKIRD OTHER,HKIRD,FASTER_PAYMENT,6073478,,631.17,170280.70,Other_Income,category=Tax_Government
+bsb-004,5,2025-09-30,Fps payment FASTER PAYMENT 8134726 TO: Shell HK OTHER,Shell,FASTER_PAYMENT,8134726,129.85,,170150.85,Transport,clean_merchant=Shell HK
+bsb-005,1,2025-01-02,SKIP PLATS,Skip,OTHER,,151.30,,10598.70,Food_Dining,clean_merchant=Skip Plats|SkipTheDishes;payment_mode=CARD
+bsb-005,1,2025-01-02,DEPOT DIRECT SALAIRE,,OTHER,,,10.33,10609.03,Salary_Income,payment_mode=ACH
+bsb-005,1,2025-01-03,AMAZON.CA,Amazon,OTHER,,1200.45,,9408.58,Shopping_Retail,clean_merchant=Amazon.ca;payment_mode=CARD
+bsb-005,1,2025-01-06,DEPOT PAIE,,OTHER,,,101.15,9509.73,Salary_Income,payment_mode=ACH
+bsb-005,1,2025-01-06,PETRO-CANADA,Petro-Canada,OTHER,,29.69,,9480.04,Transport,payment_mode=CARD
+bsb-005,1,2025-01-06,SPOTIFY CA,Spotify,OTHER,,541.27,,8938.77,Subscriptions,clean_merchant=Spotify CA;payment_mode=CARD
+bsb-005,1,2025-01-07,METRO EPICERIE,Metro,OTHER,,712.20,,8226.57,Groceries,clean_merchant=Metro Epicerie|Metro Épicerie;payment_mode=CARD
+bsb-005,1,2025-01-09,PHARMAPRIX,Pharmaprix,OTHER,,323.62,,7902.95,Healthcare_Medical,payment_mode=CARD
+bsb-005,1,2025-01-09,HYDRO-QUEBEC,Hydro-Québec,OTHER,,588.27,,7314.68,Utilities_Bills,clean_merchant=Hydro-Quebec;payment_mode=CARD|ACH|DIRECT_DEBIT
+bsb-005,1,2025-01-11,CANADIAN TIRE,Canadian Tire,OTHER,,18.70,,7295.98,Shopping_Retail,payment_mode=CARD
+bsb-005,1,2025-01-12,MAGASIN VÊTEMENTS,Magasin Vêtements,OTHER,,100.28,,7195.70,Shopping_Retail,payment_mode=CARD
+bsb-005,1,2025-01-12,INTERETS GAGNES,,OTHER,,,31.46,7227.16,Other_Income,
+bsb-005,1,2025-01-13,DEPOT DIRECT SALAIRE,,OTHER,,,33.97,7261.13,Salary_Income,payment_mode=ACH
+bsb-005,1,2025-01-14,STM MONTREAL,STM,OTHER,,567.79,,6693.34,Transport,clean_merchant=STM Montreal|STM Montréal;payment_mode=CARD
+bsb-005,1,2025-01-14,VIREMENT INTERAC RECU,,OTHER,,,66.64,6759.98,Transfer,clean_merchant=Interac
+bsb-005,1,2025-01-16,STARBUCKS CAFE,Starbucks,OTHER,,84.98,,6675.00,Food_Dining,clean_merchant=Starbucks Cafe;payment_mode=CARD
+bsb-005,1,2025-01-16,VIREMENT ELECTRONIQUE RECU,,OTHER,,,125.28,6800.28,Transfer,category=Other_Income
+bsb-005,1,2025-01-19,TIM HORTONS,Tim Hortons,OTHER,,72.92,,6727.36,Food_Dining,payment_mode=CARD
+bsb-005,1,2025-01-20,DEPOT PAIE,,OTHER,,,6900.98,13628.34,Salary_Income,payment_mode=ACH
+bsb-005,2,2025-01-21,UBER COURSE,Uber,OTHER,,1895.80,,11732.54,Transport,payment_mode=CARD
+bsb-005,2,2025-01-23,LA BAIE,La Baie,OTHER,,88.96,,11643.58,Shopping_Retail,clean_merchant=Hudson's Bay;payment_mode=CARD
+bsb-005,2,2025-01-24,TIM HORTONS,Tim Hortons,OTHER,,53.50,,11590.08,Food_Dining,payment_mode=CARD
+bsb-005,2,2025-01-25,APPLE.COM/BILL,Apple,OTHER,,17.26,,11572.82,Subscriptions,payment_mode=CARD
+bsb-005,2,2025-01-26,GAZ METRO,Gaz Métro,OTHER,,422.11,,11150.71,Utilities_Bills,clean_merchant=Gaz Metro;payment_mode=CARD|ACH|DIRECT_DEBIT
+bsb-005,2,2025-01-26,NETFLIX.COM,Netflix,OTHER,,17.11,,11133.60,Subscriptions,payment_mode=CARD

@@ -147,7 +147,7 @@ It only checks money. A wrong shop name, date or category still passes. When a b
   <tr><td>Pages with no transactions (included above)</td><td class="num">200</td></tr>
   <tr><td>Pages read from a fake scan (included above)</td><td class="num">179</td></tr>
   <tr><td>Transaction rows</td><td class="num">33,456</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">140 of 140</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">153 of 153</td></tr>
 </table></div>
 <div class="note"><strong>The variety is smaller than 33,456 sounds</strong>
 All four US styles draw the same invented months, and so do all four UK styles. That leaves 8,364 generated transactions, each shown in four layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
@@ -170,7 +170,7 @@ All four US styles draw the same invented months, and so do all four UK styles. 
 <div class="note warn"><strong>There is no accuracy score yet</strong>
 The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
 <ul>
-  <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us.</li>
+  <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us. We now have 5 of those, but only one is from the US and none is from the UK.</li>
   <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,697 of 2,699 fit in the planned 4,096 word-pieces, and the longest needs 4,202. Real pages can be longer than ours, so we need some spare room.</li>
   <li><b>Can it read scans?</b> We now practise on fake scans, but they are milder than the worst real ones, and we have no phone photos. Only real scans can answer this.</li>
 </ul>
@@ -184,7 +184,10 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
   <li class="done">Add pages with no transactions, where the right answer is an empty list</li>
   <li class="done">Add more rare payment types: WIRE went from 9 to 59 different examples, and CHAPS from 8 to 77</li>
   <li class="done">Add scan-like noise</li>
-  <li>Write answers by hand for 5 outside sample PDFs, to use as a fair exam</li>
+  <li class="done">Draft answers for 5 outside sample PDFs, to use as a fair exam (99 transactions)</li>
+  <li>Have a person review those answers</li>
+  <li>Decide how to handle a statement that covers two accounts</li>
+  <li>Build the final training set from fresh months, with a separate test part</li>
 </ul>
 <h3>Something only you can do</h3>
 <p>Download the <b>MoneyData</b> dataset from Mendeley Data (search for <code>dnxtg6n4rv</code>) in your browser and put it in <code>data/raw/moneydata</code>. That folder is empty because the site blocks automatic downloads. It holds one real person's anonymised transactions, so it is useful as a reality check.</p>

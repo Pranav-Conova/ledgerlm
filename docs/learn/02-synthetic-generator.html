@@ -43,6 +43,7 @@
   <li><a href="#empty">Pages where the right answer is nothing</a></li>
   <li><a href="#rare">More wires and CHAPS payments</a></li>
   <li><a href="#scans">Scanned pages</a></li>
+  <li><a href="#outside">An exam we did not write</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -349,14 +350,40 @@ Daily ledger balances
 Rejecting unreadable pages leaves mostly mild damage: about half of the scans kept are in the lowest quarter of the damage scale. So a good score on them doesn't prove the model copes with bad scans. In production, the balance audit is what catches a misread amount.</div>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">18. Known gaps (next steps of this phase)</h2>
+<h2 id="outside">18. An exam we did not write</h2>
+<p>Our generator can't test itself fairly, because it shares our habits. So we took 5 statements made by someone else (the Bankstatemently benchmark, free to use) and wrote the answers by hand: <b>17 pages, 99 transactions</b>, and 6 of the pages have none. They are for testing only, never for training.</p>
+<h3>How do we know the answers are right?</h3>
+<p><code>eval/outside.py</code> compares every answer with the PDF:</p>
+<ol>
+  <li>Every word of the narration must be on the page, in order, with nothing but amounts in between.</li>
+  <li>The amounts printed beside those words must equal the answer.</li>
+  <li>The balances must add up, and the totals must equal the ones the statement prints.</li>
+</ol>
+<p>These checks can't judge the merchant, payment type or category. Those need a person to look.</p>
+<h3>Some questions have two fair answers</h3>
+<p>Is Walmart shopping or groceries? Marking either one wrong would be unfair, so the answer file has an <code>accept</code> column listing the other fair answers. 68 of the 99 rows have at least one.</p>
+<h3>What these pages taught us</h3>
+<table>
+  <tr><th>What we saw</th><th>What it means</th></tr>
+  <tr><td>A diagonal watermark landed inside rows: <code>20 Sep SYNTHETIC Chats</code></td><td>Fixed. The extractor now drops tilted and sideways text. Our practice pages did not change.</td></tr>
+  <tr><td>One page prints no year at all, only <code>22 mei</code></td><td>The model can't know the year from that page. Phase 6 must pass it on from page 1.</td></tr>
+  <tr><td>One page holds two accounts, in two currencies</td><td>Our answer format has no place for the account, so the rows get mixed. This is still to be decided.</td></tr>
+  <tr><td>A row is cut in half by a page break</td><td>Each page is answered using only what it shows.</td></tr>
+</table>
+<div class="note warn"><strong>This exam has limits</strong>
+Only one of the five is from the US, and it is a credit card. None is from the UK. The others are from Singapore, the Netherlands, Hong Kong and Canada (in French). They are also made-up statements. So this shows how the model copes with unfamiliar layouts, not how well it reads real US and UK statements.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">19. Known gaps (next steps of this phase)</h2>
 <ul>
   <li><b>No phone photos or badly damaged scans.</b> Ours are flat and mostly mild.</li>
-  <li><b>Hand-labelled test set</b> for the 5 Bankstatemently PDFs, following the rules in section 4.</li>
+  <li><b>A person still has to review the exam answers</b> in section 18.</li>
+  <li><b>No way to say which account a row belongs to</b> when a statement covers several.</li>
+  <li><b>The final training build</b>, with fresh months, split into training and test by seed.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">19. Check yourself</h2>
+<h2 id="quiz">20. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -371,7 +398,7 @@ Rejecting unreadable pages leaves mostly mild damage: about half of the scans ke
 </div>
 
 <footer>
-  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/scan.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>ledgerlm/ocr.py</code>, <code>tests/test_gen.py</code>, <code>tests/test_scan.py</code>.<br>
+  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/scan.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>ledgerlm/ocr.py</code>, <code>tests/test_gen.py</code>, <code>tests/test_scan.py</code>, <code>eval/outside.py</code>, <code>eval/outside_labels.csv</code>, <code>tests/test_outside.py</code>.<br>
   Build data: <code>.venv/Scripts/python -m gen.build --n 100 --scan-share 0.1 --workers 6 --out data/synthetic/v6</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
