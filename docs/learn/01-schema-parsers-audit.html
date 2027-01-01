@@ -124,6 +124,10 @@ Blocked:                    "Jan", "/", "}", "Sure! Here", ...</code></pre>
 A grammar checks <i>shape</i>, one token at a time. It can't check rules that relate two fields, like "not both debit and credit" (the <code>one_side_only</code> validator), or whether February 31st exists (<code>real_calendar_date</code>), or "balance = previous − debit + credit". Those run <i>after</i> generation, in Pydantic and in the audit. Two layers: the grammar guarantees the output parses, then the checks decide whether it's correct.</div>
 
 <!-- ───────────────────────────────────────────── -->
+<h3 id="account">Update (2 Jan 2027): which account is this row from?</h3>
+<p>Some statements list two accounts on one page. Each row now starts with an optional <code>account</code>: the number printed in the heading above it. It is <code>null</code> on every page that lists only one account, so most pages pay just a few tokens a row for it.</p>
+<p>Each account has its own balance chain, so the audit first splits the rows with <code>by_account()</code>, then checks each group on its own.</p>
+
 <h2 id="order">4. Field order = thinking order</h2>
 <p>The model writes the JSON left to right, and every token it writes becomes input for the next one. So the order of fields in the schema is the order the model "thinks" in:</p>
 <pre><code>date → raw_narration → clean_merchant → payment_mode → reference_id
@@ -140,7 +144,7 @@ A grammar checks <i>shape</i>, one token at a time. It can't check rules that re
 <table>
   <tr><th>Part</th><th class="num">Tokens per row</th><th class="num">× 25 rows</th></tr>
   <tr><td>Input: extracted PDF text (~8 lines per row)</td><td class="num">~35–50</td><td class="num">~900–1,250</td></tr>
-  <tr><td>Output: JSON with 10 keys + values</td><td class="num">~90–120</td><td class="num">~2,250–3,000</td></tr>
+  <tr><td>Output: JSON with 11 keys + values</td><td class="num">~90–120</td><td class="num">~2,250–3,000</td></tr>
   <tr><td>Instruction prompt</td><td class="num"></td><td class="num">~100</td></tr>
   <tr><td><b>Total</b></td><td class="num"></td><td class="num"><b>~3,250–4,350</b></td></tr>
 </table>

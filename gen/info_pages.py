@@ -19,7 +19,7 @@ from .templates import _address, _css, _head, _sums, _tr, _us_long, day_end_only
 BANKS = {
     "us_harborview": "Harborview Bank", "us_larkmoor": "Larkmoor Bank",
     "us_pinecrest": "Pinecrest Bank", "us_redstone": "Redstone Credit Union",
-    "us_ridgeway": "Ridgeway Savings Bank",
+    "us_bramblewood": "Bramblewood Bank", "us_ridgeway": "Ridgeway Savings Bank",
     "uk_northgate": "Northgate Bank", "uk_calderbrook": "Calderbrook Bank",
     "uk_westmere": "Westmere", "uk_ashcombe": "Ashcombe Building Society",
 }

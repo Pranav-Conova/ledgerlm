@@ -65,6 +65,8 @@ class Statement:
     account_no: str
     sort_code: str = ""
     meta: dict = field(default_factory=dict)
+    title: str = "Checking"                                     # combined statements only
+    others: List["Statement"] = field(default_factory=list)     # further accounts on a combined statement
 
     @property
     def closing(self) -> Decimal:
@@ -343,25 +345,17 @@ class _Gen:
             fn(self.r.choice(pool), self.day())
 
 
-def sample_statement(region: str, rng: random.Random, n_rows: Optional[int] = None) -> Statement:
-    if region not in ("US", "UK"):
-        raise ValueError(region)
-    year, month = rng.choice([2024, 2025, 2026]), rng.randint(1, 12)
-    start = date(year, month, 1)
-    end = (date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1))
-    g = _Gen(region, rng, start, end)
-    g.build_us() if region == "US" else g.build_uk()
-    g.fill_card(n_rows or rng.randint(18, 70))
-
+def _post(events: List[Event], rng: random.Random, overdraft: bool = True) -> Tuple[Decimal, List[TransactionRow], List[str]]:
+    """Put events in date order and run the balance through them."""
     # stable sort by date; within a day, credits first as many banks post them first
-    evs = sorted(g.events, key=lambda e: (e.day, not e.is_credit, rng.random()))
+    evs = sorted(events, key=lambda e: (e.day, not e.is_credit, rng.random()))
     # Opening balance: random, but high enough that the month's lowest point
     # stays above zero, or dips into a small arranged overdraft (~30% of statements).
     run, lowest = Decimal(0), Decimal(0)
     for e in evs:
         run += e.amount if e.is_credit else -e.amount
         lowest = min(lowest, run)
-    floor = -money(rng.uniform(20, 500)) if rng.random() < 0.3 else money(rng.uniform(5, 400))
+    floor = -money(rng.uniform(20, 500)) if rng.random() < 0.3 and overdraft else money(rng.uniform(5, 400))
     opening = max(money(rng.uniform(300, 9000)), floor - lowest)
     bal = opening
     rows, codes = [], []
@@ -376,7 +370,20 @@ def sample_statement(region: str, rng: random.Random, n_rows: Optional[int] = No
             tax_deductible_flag=e.business or e.category == "Tax_Government",
         ))
         codes.append(e.type_code)
+    return opening, rows, codes
 
+
+def sample_statement(region: str, rng: random.Random, n_rows: Optional[int] = None) -> Statement:
+    if region not in ("US", "UK"):
+        raise ValueError(region)
+    year, month = rng.choice([2024, 2025, 2026]), rng.randint(1, 12)
+    start = date(year, month, 1)
+    end = (date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1))
+    g = _Gen(region, rng, start, end)
+    g.build_us() if region == "US" else g.build_uk()
+    g.fill_card(n_rows or rng.randint(18, 70))
+
+    opening, rows, codes = _post(g.events, rng)
     if region == "US":
         addr = [f"{rng.randint(10, 9999)} {rng.choice(['Maple', 'Cedar', 'Lakeview', 'Hill'])} {rng.choice(['St', 'Ave', 'Dr'])}",
                 f"{g.city.title()}, {g.state} {g.digits(5)}"]
@@ -391,3 +398,30 @@ def sample_statement(region: str, rng: random.Random, n_rows: Optional[int] = No
                      opening=opening, rows=rows, type_codes=codes,
                      holder=f"{g.holder_first} {g.holder_last}", address=addr, account_no=acct,
                      sort_code=sort, meta={"card_style": g.card_style, "ach_style": g.ach_style})
+
+
+def second_account(st: Statement, rng: random.Random) -> Statement:
+    """A small second US account for the same person and month."""
+    g = _Gen("US", rng, st.period_start, st.period_end)
+    g.holder_first, g.holder_last = st.holder.split(" ", 1)
+    savings = rng.random() < 0.6
+    for _ in range(rng.randint(1, 7)):
+        if savings:
+            credit, ref = rng.random() < 0.65, g.digits(10)
+            g.add(day=g.day(), amount=money(rng.uniform(25, 1500)), is_credit=credit,
+                  raw=f"Online Transfer {'from' if credit else 'to'} CHK ...{st.account_no[-4:]} transaction#: {ref}",
+                  mode="INTERNAL_TRANSFER", ref=ref, merchant="", category="Transfer")
+        else:
+            g.us_card(rng.choice(C.US_CARD), g.day())
+    if savings:
+        g.add(day=st.period_end, amount=money(rng.uniform(0.05, 30)), is_credit=True,
+              raw=rng.choice(["INTEREST PAYMENT", "INTEREST PAID"]), mode="OTHER", ref=None,
+              merchant="", category="Other_Income")
+    else:
+        emp = rng.choice(C.US_EMPLOYERS)
+        g.us_ach(emp, "PAYROLL", g.day(), money(rng.uniform(300, 1800)), True,
+                 emp.title().replace(" Llc", " LLC").replace(" Inc", " Inc"), "Salary_Income")
+    opening, rows, codes = _post(g.events, rng, overdraft=not savings)
+    return Statement(region="US", currency=st.currency, period_start=st.period_start, period_end=st.period_end,
+                     opening=opening, rows=rows, type_codes=codes, holder=st.holder, address=st.address,
+                     account_no=g.digits(len(st.account_no)), title="Savings" if savings else "Second Checking")

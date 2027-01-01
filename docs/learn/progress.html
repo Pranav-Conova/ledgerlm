@@ -23,7 +23,7 @@
 <body>
 <main>
 
-<p class="label">Progress report · 31 December 2026 · <a href="index.html">all phases</a></p>
+<p class="label">Progress report · 2 January 2027 · <a href="index.html">all phases</a></p>
 <h1>Where the project stands</h1>
 <p class="lede">We are teaching a small AI model to read bank statement PDFs and turn them into a clean table. So far we have built the lesson material and the marking system. The model itself has not been trained yet.</p>
 
@@ -94,7 +94,7 @@
 <p>You cannot teach or mark someone until you agree what "correct" means. We built three tools:</p>
 <div class="scroll"><table>
   <tr><th>Tool</th><th>What it does</th><th>Example</th></tr>
-  <tr><td><b>The form</b><br><code>schema.py</code></td><td>Lists the 10 boxes to fill in for each transaction, and what is allowed in each</td><td>31 February is rejected. So is a row with money both in and out.</td></tr>
+  <tr><td><b>The form</b><br><code>schema.py</code></td><td>Lists the 11 boxes to fill in for each transaction, and what is allowed in each</td><td>31 February is rejected. So is a row with money both in and out.</td></tr>
   <tr><td><b>The reader</b><br><code>parsing.py</code></td><td>Turns messy numbers and dates into one standard form</td><td><code>450.00 Dr</code> becomes <code>-450.00</code></td></tr>
   <tr><td><b>The checker</b><br><code>audit.py</code></td><td>Tests whether the balances add up</td><td>Try it in the next section</td></tr>
 </table></div>
@@ -124,7 +124,7 @@ It only checks money. A wrong shop name, date or category still passes. When a b
 </ol>
 <p>Each page becomes one exercise. If a single page fails a check, the whole build stops, so a bad exercise can't slip in quietly.</p>
 
-<h3>The eight statement styles so far</h3>
+<h3>The nine statement styles so far</h3>
 <p>The banks are invented. Each style teaches a different difficulty:</p>
 <div class="scroll"><table>
   <tr><th>Style</th><th>What makes it tricky</th></tr>
@@ -136,21 +136,23 @@ It only checks money. A wrong shop name, date or category still passes. When a b
   <tr><td><b>Redstone</b> (US)</td><td>Every row has two dates, and only the first is the right answer. Money out is shown as <code>(45.20)</code> or <code>45.20-</code>.</td></tr>
   <tr><td><b>Westmere</b> (UK)</td><td>The newest transaction is at the top. Dates like <code>05/01/2024</code> mean 5 January, not May 1.</td></tr>
   <tr><td><b>Ashcombe</b> (UK)</td><td>The payment type is written in words on its own line, above the shop name.</td></tr>
+  <tr><td><b>Bramblewood</b> (US)</td><td>Two accounts in one statement. A page can show the end of one and the start of the other.</td></tr>
 </table></div>
-<p>A ninth style, <b>Ridgeway</b> (US), is kept secret. It marks money out with <code>DR</code> and money in with <code>CR</code>, which no practice style does. We will use it only for testing, to see if the model can read a layout it has never met.</p>
+<p>A tenth style, <b>Ridgeway</b> (US), is kept secret. It marks money out with <code>DR</code> and money in with <code>CR</code>, which no practice style does. We will use it only for testing, to see if the model can read a layout it has never met.</p>
 
 <h3>How much we have</h3>
 <div class="scroll"><table>
-  <tr><th>Latest build (v6)</th><th class="num">Count</th></tr>
-  <tr><td>Fake statements</td><td class="num">800</td></tr>
-  <tr><td>Pages, which are the exercises</td><td class="num">2,699</td></tr>
-  <tr><td>Pages with no transactions (included above)</td><td class="num">200</td></tr>
-  <tr><td>Pages read from a fake scan (included above)</td><td class="num">179</td></tr>
-  <tr><td>Transaction rows</td><td class="num">33,456</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">153 of 153</td></tr>
+  <tr><th>Latest build (v7)</th><th class="num">Count</th></tr>
+  <tr><td>Fake statements</td><td class="num">900</td></tr>
+  <tr><td>Pages, which are the exercises</td><td class="num">3,091</td></tr>
+  <tr><td>Pages with no transactions (included above)</td><td class="num">225</td></tr>
+  <tr><td>Pages read from a fake scan (included above)</td><td class="num">211</td></tr>
+  <tr><td>Pages that list two accounts (included above)</td><td class="num">91</td></tr>
+  <tr><td>Transaction rows</td><td class="num">38,141</td></tr>
+  <tr><td>Automatic code tests passing today</td><td class="num">159 of 159</td></tr>
 </table></div>
-<div class="note"><strong>The variety is smaller than 33,456 sounds</strong>
-All four US styles draw the same invented months, and so do all four UK styles. That leaves 8,364 generated transactions, each shown in four layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
+<div class="note"><strong>The variety is smaller than 38,141 sounds</strong>
+All five US styles draw the same invented months, and so do all four UK styles. That leaves 8,857 different transactions, most of them shown in four or five layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
 
 <h3>The most important lesson: never teach guessing</h3>
 <p>An early exercise showed <code>O SHAH</code>, and our answer key said "Olivia Shah". The model could only get that right by inventing a first name. In a finance tool that habit is dangerous.</p>
@@ -171,7 +173,7 @@ All four US styles draw the same invented months, and so do all four UK styles. 
 The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
 <ul>
   <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us. We now have 5 of those, but only one is from the US and none is from the UK.</li>
-  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 2,697 of 2,699 fit in the planned 4,096 word-pieces, and the longest needs 4,202. Real pages can be longer than ours, so we need some spare room.</li>
+  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 3,089 of 3,091 fit in the planned 4,096 word-pieces, and the longest needs 4,311. Real pages can be longer than ours, so we need some spare room.</li>
   <li><b>Can it read scans?</b> We now practise on fake scans, but they are milder than the worst real ones, and we have no phone photos. Only real scans can answer this.</li>
 </ul>
 
@@ -179,14 +181,14 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 <h3>To finish Phase 2</h3>
 <ul class="check">
   <li class="done">Build the generator and its checks</li>
-  <li class="done">Make eight statement styles, plus one kept secret for testing only</li>
+  <li class="done">Make nine statement styles, plus one kept secret for testing only</li>
   <li class="done">Measure page length with the model's own word-piece counter</li>
   <li class="done">Add pages with no transactions, where the right answer is an empty list</li>
   <li class="done">Add more rare payment types: WIRE went from 9 to 59 different examples, and CHAPS from 8 to 77</li>
   <li class="done">Add scan-like noise</li>
   <li class="done">Draft answers for 5 outside sample PDFs, to use as a fair exam (99 transactions)</li>
   <li>Have a person review those answers</li>
-  <li>Decide how to handle a statement that covers two accounts</li>
+  <li class="done">Handle a statement that covers two accounts</li>
   <li>Build the final training set from fresh months, with a separate test part</li>
 </ul>
 <h3>Something only you can do</h3>
@@ -208,7 +210,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 </table></div>
 
 <footer>
-  Counts come from <code>data/synthetic/v6</code>. Tests were run and page lengths measured on 31 December 2026.<br>
+  Counts come from <code>data/synthetic/v7</code>. Tests were run and page lengths measured on 2 January 2027.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 

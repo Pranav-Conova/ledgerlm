@@ -33,6 +33,9 @@ Quirks covered:
   uk_ashcombe    payment type in words on its own line above the details,
                  "05JAN" dates once per day, money in before money out, "£" on
                  every amount.
+  us_bramblewood combined statement: a checking and a second account, one after the
+                 other, so a page can list both. Every page header names the
+                 primary account, which is not always the one the rows belong to.
   us_ridgeway    HELD OUT. MM-DD dates, direction only from a DR/CR suffix.
 """
 import html
@@ -558,6 +561,41 @@ def uk_ashcombe(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[in
     return _render(rng, len(rows), "a4", page)
 
 
+# ------------------------------------------- US, two accounts in one statement
+
+def us_bramblewood(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
+    accounts = [st, *st.others]
+    lines = [(acc, i) for acc in accounts for i in range(len(acc.rows))]
+    heading = rng.choice(["{title} - {no}", "{title}<br>Account number: {no}", "{title} (account {no})"])
+
+    def page(p, a, b, n):
+        h = [f'<p><span class="bank">Bramblewood Bank</span><br>Combined statement, '
+             f'{_us_long(st.period_start)} to {_us_long(st.period_end)}<br>'
+             f'Primary account {st.account_no} &nbsp; Page {p + 1} of {n}</p>']
+        if p == 0:
+            h.append(_address(st))
+            h.append(_head([("Your accounts", 40, False), ("Number", 30, False), ("Ending balance", 30, True)])
+                     + "".join(_tr([x.title, x.account_no, fmt(x.closing, "$")], 1) for x in accounts) + "</table>")
+        for k, (acc, i) in enumerate(lines[a:b]):
+            if k == 0 or i == 0:                       # top of the page, or a new account
+                h.append("</table>" if k else "")
+                h.append("<p><b>" + heading.format(title=acc.title.upper(), no=acc.account_no)
+                         + ("" if i == 0 else " - continued") + "</b></p>")
+                h.append(_head([("Date", 9, False), ("Description", 49, False), ("Withdrawals", 14, True),
+                                ("Deposits", 14, True), ("Balance", 14, True)]))
+                if i == 0:
+                    h.append(_tr(["", "Opening balance", "", "", fmt(acc.opening)], 3))
+            r = acc.rows[i]
+            h.append(_tr([date.fromisoformat(r.date).strftime("%m/%d"), e(r.raw_narration), fmt(r.debit) if r.debit else "",
+                          fmt(r.credit) if r.credit else "", fmt(r.running_balance)], 3))
+            if i == len(acc.rows) - 1:
+                h.append(_tr(["", "Closing balance", "", "", fmt(acc.closing)], 3))
+        h.append('</table><p class="small">Bramblewood Bank. Member FDIC. This is a synthetic document for testing.</p>')
+        return "".join(h)
+
+    return _render(rng, len(lines), "letter", page)
+
+
 # ------------------------------------------------------ held out: test only
 
 def us_ridgeway(st: Statement, rng: random.Random) -> Tuple[bytes, List[Tuple[int, int]]]:
@@ -588,6 +626,7 @@ class Template(NamedTuple):
     # null. None = the statement's own rows, every balance printed.
     labels: Optional[Callable[[Statement], List[TransactionRow]]] = None
     newest_first: bool = False      # printed in reverse date order
+    two_accounts: bool = False      # the build adds a second account to the statement
 
 
 TEMPLATES: Dict[str, Template] = {
@@ -599,6 +638,7 @@ TEMPLATES: Dict[str, Template] = {
     "us_redstone": Template("US", us_redstone),
     "uk_westmere": Template("UK", uk_westmere, newest_first_labels, newest_first=True),
     "uk_ashcombe": Template("UK", uk_ashcombe, worded_type_labels),
+    "us_bramblewood": Template("US", us_bramblewood, two_accounts=True),
 }
 
 # Test only. Not built unless named with --templates.

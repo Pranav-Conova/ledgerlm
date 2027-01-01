@@ -44,6 +44,7 @@
   <li><a href="#rare">More wires and CHAPS payments</a></li>
   <li><a href="#scans">Scanned pages</a></li>
   <li><a href="#outside">An exam we did not write</a></li>
+  <li><a href="#accounts">Two accounts in one statement</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -367,23 +368,36 @@ Rejecting unreadable pages leaves mostly mild damage: about half of the scans ke
   <tr><th>What we saw</th><th>What it means</th></tr>
   <tr><td>A diagonal watermark landed inside rows: <code>20 Sep SYNTHETIC Chats</code></td><td>Fixed. The extractor now drops tilted and sideways text. Our practice pages did not change.</td></tr>
   <tr><td>One page prints no year at all, only <code>22 mei</code></td><td>The model can't know the year from that page. Phase 6 must pass it on from page 1.</td></tr>
-  <tr><td>One page holds two accounts, in two currencies</td><td>Our answer format has no place for the account, so the rows get mixed. This is still to be decided.</td></tr>
+  <tr><td>One page holds two accounts, in two currencies</td><td>Fixed. Rows now have an <code>account</code> field. See section 19.</td></tr>
   <tr><td>A row is cut in half by a page break</td><td>Each page is answered using only what it shows.</td></tr>
 </table>
 <div class="note warn"><strong>This exam has limits</strong>
 Only one of the five is from the US, and it is a credit card. None is from the UK. The others are from Singapore, the Netherlands, Hong Kong and Canada (in French). They are also made-up statements. So this shows how the model copes with unfamiliar layouts, not how well it reads real US and UK statements.</div>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">19. Known gaps (next steps of this phase)</h2>
+<h2 id="accounts">19. Two accounts in one statement</h2>
+<p>A ninth training template, <code>us_bramblewood</code>, prints a checking account followed by a second account. The second is a savings account about 60% of the time, otherwise another checking account. A page can show the end of one and the start of the other.</p>
+<table>
+  <tr><th>The page lists</th><th><code>account</code> on each row</th></tr>
+  <tr><td>One account</td><td><code>null</code></td></tr>
+  <tr><td>Two accounts</td><td>The number printed in the heading above the row</td></tr>
+</table>
+<p>There is a trap on purpose: every page header names the <i>primary</i> account, even when the rows below belong to the other one. The model has to read the heading, not the header.</p>
+<p>The gates check each account's balances separately, and a test proves that mixing the two chains fails the audit. If a scan misreads an account number, the scan is rejected.</p>
+<p>Build <code>data/synthetic/v7</code>: <b>900 statements, 3,091 pages, 38,141 rows</b>. 91 pages list two accounts. 211 pages are scans. The longest page needs 4,311 tokens, and 2 go over 4,096.</p>
+<div class="note warn"><strong>Still open</strong>
+A page that lists only the second account has <code>null</code> too. Phase 6 must work out which account it continues, using the balances.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">20. Known gaps (next steps of this phase)</h2>
 <ul>
   <li><b>No phone photos or badly damaged scans.</b> Ours are flat and mostly mild.</li>
   <li><b>A person still has to review the exam answers</b> in section 18.</li>
-  <li><b>No way to say which account a row belongs to</b> when a statement covers several.</li>
   <li><b>The final training build</b>, with fresh months, split into training and test by seed.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">20. Check yourself</h2>
+<h2 id="quiz">21. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -399,7 +413,7 @@ Only one of the five is from the US, and it is a credit card. None is from the U
 
 <footer>
   Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/scan.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>ledgerlm/ocr.py</code>, <code>tests/test_gen.py</code>, <code>tests/test_scan.py</code>, <code>eval/outside.py</code>, <code>eval/outside_labels.csv</code>, <code>tests/test_outside.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --scan-share 0.1 --workers 6 --out data/synthetic/v6</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --scan-share 0.1 --workers 6 --out data/synthetic/v7</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>

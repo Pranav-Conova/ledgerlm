@@ -11,7 +11,7 @@ from gen.catalog import CATALOG
 from gen.info_pages import BANKS, KINDS
 from gen.sampler import sample_statement
 from gen.templates import HELD_OUT, TEMPLATES, US_SECTIONS, us_section
-from ledgerlm.audit import audit_rows
+from ledgerlm.audit import audit_rows, by_account
 from ledgerlm.schema import CategoryEnum, TransactionRow
 from typing import get_args
 
@@ -184,7 +184,9 @@ def _read(pairs, pattern):
 def test_every_template_builds(template):
     for seed in range(100, 110):
         _, pairs, stmt = build_statement(template, seed)     # raises if a gate fails
-        assert _rows(pairs) == stmt["rows"]
+        # a page that lists one account leaves `account` null; the statement record never does
+        drop = lambda rows: [{**r, "account": None} for r in rows]
+        assert drop(_rows(pairs)) == drop(stmt["rows"])
         assert [p["page"] for p in pairs] == list(range(1, len(pairs) + 1))
         for p in pairs:                                      # every narration word is on the page
             split = lambda s: set(re.split(r"[\s/-]+", s))    # lines may wrap after - or /
@@ -313,3 +315,56 @@ def test_high_value_payments_are_common_and_varied(region, mode, n_styles):
             assert r.category == ("Other_Income" if r.credit else "Other")
     fees = [r for r in rows if r.raw_narration.upper().endswith("FEE") and mode in r.raw_narration.upper()]
     assert fees and all((r.payment_mode, r.category) == ("OTHER", "Bank_Fees") for r in fees)
+
+
+def test_account_is_given_only_where_a_page_lists_two():
+    mixed = single_second = 0
+    for seed in range(30):
+        _, pairs, stmt = build_statement("us_bramblewood", seed)
+        first, second = (a["account"] for a in stmt["accounts"])
+        assert [r["account"] for r in stmt["rows"]] == \
+               [a["account"] for a in stmt["accounts"] for _ in range(a["rows"])]
+        todo = iter(stmt["rows"])
+        for p in pairs:
+            rows = p["target"]["transactions"]
+            owners = [next(todo)["account"] for _ in rows]
+            if len(set(owners)) == 2:
+                mixed += 1
+                assert [r["account"] for r in rows] == owners
+                # the heading above the rows is the only thing that tells them apart
+                cut = [i for i, ln in enumerate(p["input"].splitlines()) if second in ln][-1]
+                below = "\n".join(p["input"].splitlines()[cut:])
+                for r in rows:
+                    line = f"{r['running_balance']:,.2f}"
+                    assert r["account"] == first or line in below
+            else:
+                single_second += owners[0] == second
+                assert {r["account"] for r in rows} == {None}
+            assert list(p["openings"]) == list(dict.fromkeys(owners))
+            assert first in p["input"]                   # the header always names the primary account
+    assert mixed >= 20 and single_second >= 1
+
+
+def test_each_account_has_its_own_balance_chain():
+    for seed in range(20):
+        _, pairs, stmt = build_statement("us_bramblewood", seed)
+        groups = by_account(TransactionRow(**r) for r in stmt["rows"])
+        for a in stmt["accounts"]:
+            res = audit_rows(groups[a["account"]], a["opening_balance"], a["closing_balance"])
+            assert res.verified and res.checked == a["rows"]
+        # mixing the two chains must fail, or the audit could not tell the accounts apart
+        assert not audit_rows((r for g in groups.values() for r in g), stmt["opening_balance"]).reconciled
+
+
+def test_second_account_does_not_change_the_first():
+    a, b = build_statement("us_bramblewood", 3)[2], build_statement("us_harborview", 3)[2]
+    n = a["accounts"][0]["rows"]
+    assert [{**r, "account": None} for r in a["rows"][:n]] == b["rows"]
+
+
+def test_other_templates_never_name_an_account():
+    for t in TEMPLATES:
+        if t != "us_bramblewood":
+            _, pairs, stmt = build_statement(t, 1)
+            assert all(r["account"] is None for r in _rows(pairs) + stmt["rows"])
+            assert len(stmt["accounts"]) == 1

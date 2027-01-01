@@ -14,7 +14,7 @@ rows were actually verified.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Iterable, List, Optional, Union
+from typing import Dict, Iterable, List, Optional, Union
 
 from .schema import TransactionRow
 
@@ -30,6 +30,15 @@ def dec(x: Optional[Number]) -> Decimal:
     if isinstance(x, Decimal):
         return x
     return Decimal(str(x))
+
+
+def by_account(rows: Iterable[TransactionRow]) -> Dict[Optional[str], List[TransactionRow]]:
+    """Rows of each account, in printed order. Each account has its own balance
+    chain, so audit every group separately. Key None = the page lists one account."""
+    groups: Dict[Optional[str], List[TransactionRow]] = {}
+    for row in rows:
+        groups.setdefault(row.account, []).append(row)
+    return groups
 
 
 @dataclass

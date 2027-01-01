@@ -74,3 +74,10 @@ def test_scanned_pairs_differ_only_where_the_page_does():
             same = lambda r: {k: v for k, v in r.items() if k not in ("raw_narration", "reference_id")}
             assert same(a) == same(b)
             assert b["reference_id"] is None or b["reference_id"] in s["input"]
+
+
+def test_misread_account_number_rejects_the_scan():
+    clean = "SAVINGS - 5550017\n" + CLEAN
+    rows = [r.model_copy(update={"account": "5550017"}) for r in ROWS]
+    assert relabel(clean, clean, rows) == rows
+    assert relabel(clean, clean.replace("5550017", "5550O17"), rows) is None

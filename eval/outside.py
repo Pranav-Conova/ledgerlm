@@ -33,7 +33,7 @@ from typing import Dict, List
 
 import pymupdf
 
-from ledgerlm.audit import audit_rows, dec
+from ledgerlm.audit import audit_rows, by_account, dec
 from ledgerlm.extract import page_text
 from ledgerlm.schema import StatementChunkOutput, TransactionRow
 
@@ -112,7 +112,7 @@ def read_labels(path: Path = LABELS) -> List[dict]:
         for line, r in enumerate(csv.DictReader(f), 2):
             try:
                 row = TransactionRow(
-                    date=r["date"], raw_narration=r["raw_narration"], clean_merchant=r["clean_merchant"],
+                    account=r["account"] or None, date=r["date"], raw_narration=r["raw_narration"], clean_merchant=r["clean_merchant"],
                     payment_mode=r["payment_mode"], reference_id=r["reference_id"] or None,
                     debit=float(r["debit"] or 0), credit=float(r["credit"] or 0),
                     running_balance=float(r["running_balance"]) if r["running_balance"] else None,
@@ -169,6 +169,7 @@ def load() -> List[dict]:
             raise LabelError(f"{sid}: {len(rows)} rows labelled")
         if [x["page"] for x in mine] != sorted(x["page"] for x in mine):
             raise LabelError(f"{sid}: rows are not in page order")
+        owner = [i for i, a in enumerate(info["accounts"]) for _ in range(a[0])]
         start = 0
         for n, opening, closing, total_in, total_out in info["accounts"]:
             part = rows[start:start + n]
@@ -186,6 +187,10 @@ def load() -> List[dict]:
         for n, text in enumerate(texts, 1):
             here = [x for x in mine if x["page"] == n]
             on_page = [x["row"] for x in here]
+            owners = {i for i, x in zip(owner, mine) if x["page"] == n}
+            if len(by_account(on_page)) != max(len(owners), bool(on_page)) or \
+               any((r.account is not None) != (len(owners) > 1) or (r.account or "") not in text for r in on_page):
+                raise LabelError(f"{sid} p{n}: account must be given, as printed, only where a page lists two")
             check_page(text, on_page, f"{sid} p{n}")
             pairs.append({
                 "id": f"{sid}-p{n}", "template": sid, "region": info["country"],
@@ -203,7 +208,7 @@ def load() -> List[dict]:
 def write_review(pairs: List[dict], out: Path) -> None:
     """A local page for checking the labels by eye."""
     e = html.escape
-    cols = ["date", "raw_narration", "clean_merchant", "payment_mode", "reference_id",
+    cols = ["account", "date", "raw_narration", "clean_merchant", "payment_mode", "reference_id",
             "debit", "credit", "running_balance", "category"]
     h = ["<!DOCTYPE html><meta charset='utf-8'><title>Review the outside test set</title><style>"
          "body{font:14px system-ui;margin:24px;background:#fff;color:#111}"

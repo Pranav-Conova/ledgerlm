@@ -10,7 +10,8 @@ Writes
 Every pair passes three gates or the build fails loudly:
   1. schema    target validates as StatementChunkOutput
   2. audit     rows reconcile page by page, and the last page lands on the closing balance
-  3. visible   every amount and non-null balance string appears in the page text,
+               (for each account, if the statement has two)
+  3. visible   every amount, non-null balance and account string appears in the page text,
                so the text and target really describe the same rows
 
 With --scan-share, that share of pages is replaced by the OCR text of a synthetic
@@ -28,12 +29,12 @@ from pathlib import Path
 
 import pymupdf
 
-from ledgerlm.audit import audit_rows
+from ledgerlm.audit import audit_rows, by_account
 from ledgerlm.extract import pdf_pages_text
 from ledgerlm.schema import StatementChunkOutput
 
 from .info_pages import render_info
-from .sampler import sample_statement
+from .sampler import sample_statement, second_account
 from .scan import scanned_text
 from .templates import HELD_OUT, TEMPLATES, fmt
 
@@ -61,71 +62,87 @@ def _add_scans(pdf: bytes, pairs: list, share: float) -> None:
 
 
 def build_statement(template: str, seed: int, scan_share: float = 0.0):
-    region, render, labels, newest_first = {**TEMPLATES, **HELD_OUT}[template]
+    tpl = {**TEMPLATES, **HELD_OUT}[template]
     rng = random.Random(seed)
-    st = sample_statement(region, rng)
-    pdf, ranges = render(st, rng)
+    st = sample_statement(tpl.region, rng)
+    if tpl.two_accounts:    # own random stream: the first account stays the same as in other templates
+        st.others = [second_account(st, random.Random(f"second/{seed}"))]
+    pdf, ranges = tpl.render(st, rng)
     texts = pdf_pages_text(pdf)
     if len(texts) != len(ranges):
         raise GateError(f"{template}/{seed}: {len(texts)} pages extracted, {len(ranges)} expected")
 
     # Targets hold only what the page prints, in the order it prints it.
-    targets = labels(st) if labels else st.rows
+    accounts = {a.account_no: a for a in [st, *st.others]}
+    printed = {no: tpl.labels(a) if tpl.labels else a.rows for no, a in accounts.items()}
+    targets = [(no, r) for no, rows in printed.items() for r in rows]
+    tag = lambda no, r: r.model_copy(update={"account": no})
 
     pairs = []
-    carry = st.opening      # computed through rows that print no balance
+    carry = {no: a.opening for no, a in accounts.items()}   # computed through rows that print no balance
+    left = {no: len(rows) for no, rows in printed.items()}
     pages = list(enumerate(zip(ranges, texts)))
     # The balance chain runs oldest to newest, so walk newest-first statements backwards.
-    for p, ((a, b), text) in reversed(pages) if newest_first else pages:
-        rows = targets[a:b]
-        by_date = rows[::-1] if newest_first else rows
-        is_last = a == 0 if newest_first else b == len(targets)
-        opening = carry
+    for p, ((a, b), text) in reversed(pages) if tpl.newest_first else pages:
+        where = f"{template}/{seed} p{p + 1}"
+        here = list(dict.fromkeys(no for no, _ in targets[a:b]))                # accounts on this page
+        rows = [tag(no, r) if len(here) > 1 else r for no, r in targets[a:b]]
+        openings = {no: str(carry[no]) for no in here}
         target = StatementChunkOutput(transactions=rows)                       # gate 1
-        res = audit_rows(by_date, opening, st.closing if is_last else None)
-        if not res.reconciled:                                                  # gate 2
-            raise GateError(f"{template}/{seed} p{p}: audit failed {res.mismatches[:2]} closing_ok={res.closing_ok}")
-        carry = res.last_balance
+        for no, part in by_account(rows).items():                               # gate 2
+            no = no or here[0]
+            left[no] -= len(part)
+            res = audit_rows(part[::-1] if tpl.newest_first else part, carry[no],
+                             accounts[no].closing if left[no] == 0 else None)
+            if not res.reconciled:
+                raise GateError(f"{where}: audit failed {res.mismatches[:2]} closing_ok={res.closing_ok}")
+            carry[no] = res.last_balance
         for r in rows:                                                          # gate 3
             if fmt(r.debit or r.credit) not in text:
-                raise GateError(f"{template}/{seed} p{p}: amount {r.debit or r.credit} not in text")
+                raise GateError(f"{where}: amount {r.debit or r.credit} not in text")
             if r.running_balance is not None and fmt(abs(Decimal(str(r.running_balance)))) not in text:
-                raise GateError(f"{template}/{seed} p{p}: balance {r.running_balance} not in text")
+                raise GateError(f"{where}: balance {r.running_balance} not in text")
+            if r.account and r.account not in text:
+                raise GateError(f"{where}: account {r.account} not in text")
         pairs.append({
             "id": f"{template}-{seed:06d}-p{p + 1}",
-            "template": template, "region": region, "seed": seed, "kind": "transactions",
+            "template": template, "region": tpl.region, "seed": seed, "kind": "transactions",
             "page": p + 1, "pages": len(ranges),
-            "newest_first": newest_first,
-            "opening_balance": str(opening),    # before the page's oldest row
+            "newest_first": tpl.newest_first,
+            "opening_balance": openings[here[0]],    # before the page's oldest row
+            "openings": openings,                    # the same for every account on the page
             "input": text,
             "target": json.loads(target.model_dump_json()),
         })
     pairs.sort(key=lambda x: x["page"])
     _add_scans(pdf, pairs, scan_share)
     stmt = {
-        "id": f"{template}-{seed:06d}", "template": template, "region": region,
+        "id": f"{template}-{seed:06d}", "template": template, "region": tpl.region,
         "currency": st.currency, "period": [st.period_start.isoformat(), st.period_end.isoformat()],
         "opening_balance": str(st.opening), "closing_balance": str(st.closing),
-        "pages": len(ranges), "newest_first": newest_first, "meta": st.meta,
-        "rows": [json.loads(r.model_dump_json()) for r in targets],
+        "accounts": [{"account": no, "opening_balance": str(a.opening), "closing_balance": str(a.closing),
+                      "rows": len(a.rows)} for no, a in accounts.items()],
+        "pages": len(ranges), "newest_first": tpl.newest_first, "meta": st.meta,
+        # a combined statement names the account on every row, also where the page target does not
+        "rows": [json.loads((tag(no, r) if st.others else r).model_dump_json()) for no, r in targets],
     }
     return pdf, pairs, stmt
 
 
 def build_info(template: str, seed: int, scan_share: float = 0.0):
     """One page with no transactions; the target is an empty list."""
-    region, _, _, newest_first = {**TEMPLATES, **HELD_OUT}[template]
+    tpl = {**TEMPLATES, **HELD_OUT}[template]
     rng = random.Random(seed)
-    st = sample_statement(region, rng)
+    st = sample_statement(tpl.region, rng)
     pdf, kind = render_info(template, st, rng)
     texts = pdf_pages_text(pdf)
     if len(texts) != 1 or st.account_no not in texts[0]:
         raise GateError(f"{template}/{seed}: bad {kind} page")
     pair = {
         "id": f"{template}-{seed:06d}-{kind}",
-        "template": template, "region": region, "seed": seed, "kind": kind,
-        "page": 1, "pages": 1, "newest_first": newest_first,
-        "opening_balance": str(st.opening),
+        "template": template, "region": tpl.region, "seed": seed, "kind": kind,
+        "page": 1, "pages": 1, "newest_first": tpl.newest_first,
+        "opening_balance": str(st.opening), "openings": {st.account_no: str(st.opening)},
         "input": texts[0],
         "target": json.loads(StatementChunkOutput(transactions=[]).model_dump_json()),
     }

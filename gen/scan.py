@@ -88,12 +88,14 @@ def _swap_ids(row: TransactionRow, swaps: Dict[str, str]) -> Optional[Transactio
 def relabel(clean: str, scanned: str, rows: Sequence[TransactionRow]) -> Optional[List[TransactionRow]]:
     """The rows as the OCR text shows them, or None if the text no longer supports them.
 
-    amounts, dates   must all survive, in the same order
+    amounts, dates   must all survive, in the same order; so must account numbers in the label
     IDs, store nos.  a misread one is copied as misread: the true one can't be known
     words            the label keeps the correct spelling; at most 5% may be misread
     """
     if facts(clean) != facts(scanned):
         return None
+    if any(r.account and scanned.count(r.account) != clean.count(r.account) for r in rows):
+        return None                                        # a misread account heading
     seen = set(_pieces(scanned))
     pieces = [x for r in rows for x in _pieces(r.raw_narration)]
     missing = [x for x in pieces if x not in seen]

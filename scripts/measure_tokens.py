@@ -16,10 +16,11 @@ from tokenizers import Tokenizer
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 SYSTEM = (
     "Extract every transaction from this bank statement page as JSON. "
-    "Return one object with a \"transactions\" list. Each transaction has: date (YYYY-MM-DD), "
+    "Return one object with a \"transactions\" list. Each transaction has: account, date (YYYY-MM-DD), "
     "raw_narration, clean_merchant, payment_mode, reference_id, debit, credit, running_balance, "
     "category, tax_deductible_flag. Keep the printed order. Use null for a reference_id or "
-    "running_balance that is not printed. Do not include totals or brought/carried forward lines."
+    "running_balance that is not printed. Give the account number only if the page lists transactions of "
+    "more than one account, otherwise null. Do not include totals or brought/carried forward lines."
 )
 CHAT = ("<|im_start|>system\n{s}<|im_end|>\n<|im_start|>user\n{u}<|im_end|>\n"
         "<|im_start|>assistant\n{a}<|im_end|>\n")

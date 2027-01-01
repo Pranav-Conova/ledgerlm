@@ -57,6 +57,13 @@ ISO_DATE = r"^\d{4}-\d{2}-\d{2}$"
 class TransactionRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # First, because it comes from the heading above the row, not from the row.
+    # Null on a page that lists one account: repeating it on 25 rows would only cost tokens.
+    account: Optional[str] = Field(
+        None, min_length=1,
+        description="Account number as printed in the heading above this row, only if the page lists "
+                    "transactions of more than one account; otherwise null",
+    )
     date: str = Field(..., pattern=ISO_DATE, description="Normalized ISO-8601 date YYYY-MM-DD")
     raw_narration: str = Field(..., min_length=1, description="Stitched single-line original narration")
     clean_merchant: str = Field(..., description="Normalized counterparty or merchant name")
