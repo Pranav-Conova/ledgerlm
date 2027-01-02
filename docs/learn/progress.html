@@ -142,17 +142,17 @@ It only checks money. A wrong shop name, date or category still passes. When a b
 
 <h3>How much we have</h3>
 <div class="scroll"><table>
-  <tr><th>Latest build (v7)</th><th class="num">Count</th></tr>
-  <tr><td>Fake statements</td><td class="num">900</td></tr>
-  <tr><td>Pages, which are the exercises</td><td class="num">3,091</td></tr>
-  <tr><td>Pages with no transactions (included above)</td><td class="num">225</td></tr>
-  <tr><td>Pages read from a fake scan (included above)</td><td class="num">211</td></tr>
-  <tr><td>Pages that list two accounts (included above)</td><td class="num">91</td></tr>
-  <tr><td>Transaction rows</td><td class="num">38,141</td></tr>
-  <tr><td>Automatic code tests passing today</td><td class="num">159 of 159</td></tr>
+  <tr><th>Final data</th><th class="num">Practice</th><th class="num">Check-up</th><th class="num">Test</th></tr>
+  <tr><td>Fake statements</td><td class="num">1,800</td><td class="num">90</td><td class="num">300</td></tr>
+  <tr><td>Pages, which are the exercises</td><td class="num">6,376</td><td class="num">336</td><td class="num">1,076</td></tr>
+  <tr><td>Pages with no transactions (included above)</td><td class="num">450</td><td class="num">27</td><td class="num">80</td></tr>
+  <tr><td>Pages read from a fake scan (included above)</td><td class="num">504</td><td class="num">31</td><td class="num">108</td></tr>
+  <tr><td>Pages that list two accounts (included above)</td><td class="num">188</td><td class="num">10</td><td class="num">29</td></tr>
+  <tr><td>Transaction rows</td><td class="num">79,561</td><td class="num">4,122</td><td class="num">13,256</td></tr>
 </table></div>
-<div class="note"><strong>The variety is smaller than 38,141 sounds</strong>
-All five US styles draw the same invented months, and so do all four UK styles. That leaves 8,857 different transactions, most of them shown in four or five layouts. It is useful for teaching layout, but the final training set needs more fresh months.</div>
+<p>The model learns from the practice part. We watch the check-up part during training to know when to stop. The test part is scored only at the end. No statement is in two parts, and the secret style is only in the test. All 161 automatic code tests pass.</p>
+<div class="note"><strong>Our own test is easier than real life</strong>
+The test uses fresh months, but 229 of its 254 shop names also appear in practice. So it can't show how well the model names a shop it has never seen. The outside statements are the fairer exam.</div>
 
 <h3>The most important lesson: never teach guessing</h3>
 <p>An early exercise showed <code>O SHAH</code>, and our answer key said "Olivia Shah". The model could only get that right by inventing a first name. In a finance tool that habit is dangerous.</p>
@@ -173,7 +173,7 @@ All five US styles draw the same invented months, and so do all four UK styles. 
 The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds". Those are targets. Nothing has been measured, because no model has been run on this task.</div>
 <ul>
   <li><b>Will it work on real statements?</b> It might learn the habits of our fake banks instead of real ones. Only a test on statements we didn't make can tell us. We now have 5 of those, but only one is from the US and none is from the UK.</li>
-  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 3,089 of 3,091 fit in the planned 4,096 word-pieces, and the longest needs 4,311. Real pages can be longer than ours, so we need some spare room.</li>
+  <li><b>Will longer real pages fit?</b> We counted every practice page with the model's own tokenizer. 7,779 of 7,788 fit in the planned 4,096 word-pieces, and the longest needs 4,530. Real pages can be longer than ours, so we need some spare room.</li>
   <li><b>Can it read scans?</b> We now practise on fake scans, but they are milder than the worst real ones, and we have no phone photos. Only real scans can answer this.</li>
 </ul>
 
@@ -189,7 +189,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
   <li class="done">Draft answers for 5 outside sample PDFs, to use as a fair exam (99 transactions)</li>
   <li>Have a person review those answers</li>
   <li class="done">Handle a statement that covers two accounts</li>
-  <li>Build the final training set from fresh months, with a separate test part</li>
+  <li class="done">Build the final training set from fresh months, with separate check-up and test parts</li>
 </ul>
 <h3>Something only you can do</h3>
 <p>Download the <b>MoneyData</b> dataset from Mendeley Data (search for <code>dnxtg6n4rv</code>) in your browser and put it in <code>data/raw/moneydata</code>. That folder is empty because the site blocks automatic downloads. It holds one real person's anonymised transactions, so it is useful as a reality check.</p>
@@ -210,7 +210,7 @@ The original plan mentions figures such as "over 98.5%" and "under 2.4 seconds".
 </table></div>
 
 <footer>
-  Counts come from <code>data/synthetic/v7</code>. Tests were run and page lengths measured on 2 January 2027.<br>
+  Counts come from <code>data/final</code>. Tests were run and page lengths measured on 2 January 2027.<br>
   Run the tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 

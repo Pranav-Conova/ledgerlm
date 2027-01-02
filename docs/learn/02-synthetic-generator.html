@@ -45,6 +45,7 @@
   <li><a href="#scans">Scanned pages</a></li>
   <li><a href="#outside">An exam we did not write</a></li>
   <li><a href="#accounts">Two accounts in one statement</a></li>
+  <li><a href="#final">The final build: train, validation, test</a></li>
   <li><a href="#limits">Known gaps</a></li>
   <li><a href="#quiz">Check yourself</a></li>
 </ol>
@@ -389,15 +390,28 @@ Only one of the five is from the US, and it is a credit card. None is from the U
 A page that lists only the second account has <code>null</code> too. Phase 6 must work out which account it continues, using the balances.</div>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="limits">20. Known gaps (next steps of this phase)</h2>
+<h2 id="final">20. The final build: train, validation, test</h2>
+<p><code>gen/splits.py</code> holds the recipe. Each part has its own range of seeds, so no statement is shared. Seeds 0–99 were used while writing the generator, so no part uses them.</p>
+<table>
+  <tr><th>Part</th><th>Used for</th><th>Seeds start at</th><th>Statements</th><th>Pages</th><th>Rows</th><th>Scans</th></tr>
+  <tr><td><code>train</code></td><td>Learning</td><td>10,000</td><td>1,800</td><td>6,376</td><td>79,561</td><td>504</td></tr>
+  <tr><td><code>val</code></td><td>Deciding when to stop training</td><td>20,000</td><td>90</td><td>336</td><td>4,122</td><td>31</td></tr>
+  <tr><td><code>test</code></td><td>The final score</td><td>30,000</td><td>300</td><td>1,076</td><td>13,256</td><td>108</td></tr>
+</table>
+<p>Why split by seed and not by page? The same seed gives the same transactions in every style of a region. A random split would put one month in both training and test, in two layouts, and the score would look too good. <code>--check</code> looks for shared seeds, shared pages, and the held-out <code>us_ridgeway</code> outside the test part.</p>
+<p>The longest page needs 4,530 tokens. 9 of 7,788 pages go over 4,096, and all fit in 5,120.</p>
+<div class="note warn"><strong>What this test can't show</strong>
+Both parts draw from the same catalog: 229 of the 254 merchants in the test also appear in training. So a good score here does not prove the model can name a new merchant. Use the outside statements in section 18 for that, and report <code>us_ridgeway</code> separately from the nine known styles.</div>
+
+<!-- ───────────────────────────────────────────── -->
+<h2 id="limits">21. Known gaps (next steps of this phase)</h2>
 <ul>
   <li><b>No phone photos or badly damaged scans.</b> Ours are flat and mostly mild.</li>
   <li><b>A person still has to review the exam answers</b> in section 18.</li>
-  <li><b>The final training build</b>, with fresh months, split into training and test by seed.</li>
 </ul>
 
 <!-- ───────────────────────────────────────────── -->
-<h2 id="quiz">21. Check yourself</h2>
+<h2 id="quiz">22. Check yourself</h2>
 <div class="quiz">
   <details><summary>Q1. All three gates passed, yet the data had a label that taught hallucination. How?</summary>
   <p>The gates check consistency: schema shape, arithmetic, and that balances are visible. None of them checks that every label value can be <i>derived from the input</i>. "Olivia Shah" was valid, reconciled and on the right page, but the text only said "O SHAH".</p></details>
@@ -412,8 +426,8 @@ A page that lists only the second account has <code>null</code> too. Phase 6 mus
 </div>
 
 <footer>
-  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/scan.py</code>, <code>gen/build.py</code>, <code>ledgerlm/extract.py</code>, <code>ledgerlm/ocr.py</code>, <code>tests/test_gen.py</code>, <code>tests/test_scan.py</code>, <code>eval/outside.py</code>, <code>eval/outside_labels.csv</code>, <code>tests/test_outside.py</code>.<br>
-  Build data: <code>.venv/Scripts/python -m gen.build --n 100 --scan-share 0.1 --workers 6 --out data/synthetic/v7</code> &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
+  Files from this phase: <code>gen/catalog.py</code>, <code>gen/sampler.py</code>, <code>gen/templates.py</code>, <code>gen/info_pages.py</code>, <code>gen/scan.py</code>, <code>gen/build.py</code>, <code>gen/splits.py</code>, <code>ledgerlm/extract.py</code>, <code>ledgerlm/ocr.py</code>, <code>tests/test_gen.py</code>, <code>tests/test_scan.py</code>, <code>eval/outside.py</code>, <code>eval/outside_labels.csv</code>, <code>tests/test_outside.py</code>.<br>
+  Build data: <code>.venv/Scripts/python -m gen.splits train</code> (then <code>val</code>, <code>test</code>, <code>--check</code>) &nbsp;·&nbsp; Run tests: <code>.venv/Scripts/python -m pytest</code>
 </footer>
 
 </main>

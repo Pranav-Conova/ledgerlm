@@ -9,6 +9,7 @@ __pycache__/
 # data and model files (large; stored on Hugging Face instead)
 data/raw/
 data/synthetic/
+data/final/
 *.safetensors
 *.gguf
 outputs/

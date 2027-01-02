@@ -149,13 +149,14 @@ A page that lists only the savings account also gets <code>null</code>. Phase 6 
   <tr><th>To do this</th><th>Run this</th></tr>
   <tr><td>Make a few exercises and keep the PDFs to look at</td><td><code>.venv/Scripts/python -m gen.build --n 2 --keep-pdf --out data/synthetic/try</code></td></tr>
   <tr><td>Make only the two-account statements</td><td><code>.venv/Scripts/python -m gen.build --n 2 --templates us_bramblewood --out data/synthetic/try</code></td></tr>
+  <tr><td>Build the final training data (about 12 minutes), then look for leaks</td><td><code>.venv/Scripts/python -m gen.splits train</code><br><code>.venv/Scripts/python -m gen.splits --check</code> (after <code>val</code> and <code>test</code> too)</td></tr>
   <tr><td>Run all tests</td><td><code>.venv/Scripts/python -m pytest</code></td></tr>
   <tr><td>Check the exam answers and write the review page</td><td><code>.venv/Scripts/python -m eval.outside --review</code></td></tr>
 </table></div>
 
 <h2 id="missing">9. What isn't built yet</h2>
 <div class="flow four">
-  <div class="gen"><b>Exercises</b>Built. A final, larger set is next.<br><code>gen/</code></div>
+  <div class="gen"><b>Exercises</b>Built, with separate training, validation and test parts.<br><code>gen/</code></div>
   <div style="--b:var(--card);--c:var(--line);border-style:dashed"><b>Score untrained models</b>Phase 3<br><code>eval/</code></div>
   <div style="--b:var(--card);--c:var(--line);border-style:dashed"><b>Train</b>Phase 4. The folder is empty.<br><code>train/</code></div>
   <div style="--b:var(--card);--c:var(--line);border-style:dashed"><b>Serve and deploy</b>Phases 5 to 8. The folders are empty.<br><code>pipeline/ deploy/</code></div>
