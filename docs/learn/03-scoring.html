@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 3 · The Prompt and the Scorer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<p class="label">Learning log · Phase 3 of 8 · <a href="index.html">all phases</a></p>
+<h1>The Prompt and the Scorer</h1>
+<p class="lede">Before training, we need a "before" score. This step builds the exam marker and the instructions given to each model. No model has been scored yet.</p>
+
+<div class="phases" aria-label="Project phases">
+  <div class="phase"><b>0</b>Setup &amp; data check</div>
+  <div class="phase"><b>1</b>Schema &amp; utils</div>
+  <div class="phase"><b>2</b>Data generator</div>
+  <div class="phase now"><b>3</b>Baselines</div>
+  <div class="phase"><b>4</b>QLoRA train</div>
+  <div class="phase"><b>5</b>Serving</div>
+  <div class="phase"><b>6</b>Pipeline</div>
+  <div class="phase"><b>7</b>Deploy</div>
+  <div class="phase"><b>8</b>Release</div>
+</div>
+
+<ol class="toc">
+  <li><a href="#files">The files</a></li>
+  <li><a href="#prompts">Two prompts</a></li>
+  <li><a href="#marking">How a page is marked</a></li>
+  <li><a href="#equal">What counts as equal</a></li>
+  <li><a href="#figures">What each figure means</a></li>
+  <li><a href="#sure">How sure is a score?</a></li>
+  <li><a href="#proof">Testing the marker</a></li>
+  <li><a href="#sets">Which pages to score on</a></li>
+  <li><a href="#next">What comes next</a></li>
+  <li><a href="#quiz">Check yourself</a></li>
+</ol>
+
+<h2 id="files">1. The files</h2>
+<table>
+  <tr><th>File</th><th>What it does</th></tr>
+  <tr><td><code>ledgerlm/prompt.py</code></td><td>Builds the messages sent to a model. Training, scoring and production all use it, so the wording can't drift apart.</td></tr>
+  <tr><td><code>eval/sets.py</code></td><td>Loads the pages to score on, and two worked examples.</td></tr>
+  <tr><td><code>eval/score.py</code></td><td>Compares a model's answers with the labels and prints a report.</td></tr>
+</table>
+
+<h2 id="prompts">2. Two prompts</h2>
+<table>
+  <tr><th>Style</th><th>For</th><th>Size</th><th>What it says</th></tr>
+  <tr><td><code>short</code></td><td>Our trained model</td><td>112 tokens</td><td>The task and the field names</td></tr>
+  <tr><td><code>rules</code></td><td>Models we did not train</td><td>766 tokens</td><td>The same, plus every labelling rule</td></tr>
+</table>
+<p>Our labels follow choices we made. For example, a PayPal payment from a bank account is <code>ACH</code>. An untrained model can't guess that, so marking it wrong would be unfair. The long prompt tells it, and two worked examples add another 2,336 tokens.</p>
+<p>The worked examples come from the training part, never from the test.</p>
+<div class="note"><strong>This is also the reason to fine-tune</strong>
+An untrained model needs about 3,100 tokens of instructions on every page. A trained one should need 112.</div>
+
+<h2 id="marking">3. How a page is marked</h2>
+<ol>
+  <li><b>Read the JSON.</b> Extra text around it is forgiven, but the page then does not count as <code>valid</code>.</li>
+  <li><b>Line up the rows.</b> See below.</li>
+  <li><b>Compare each field.</b></li>
+</ol>
+<p>Step 2 matters most. Suppose the model skips the first row:</p>
+<table>
+  <tr><th>Label</th><th>Compare by position</th><th>Lined up first</th></tr>
+  <tr><td>1. Netflix</td><td>BP ✗</td><td><i>missing</i> ✗</td></tr>
+  <tr><td>2. BP</td><td>Greggs ✗</td><td>BP ✓</td></tr>
+  <tr><td>3. Greggs</td><td><i>missing</i> ✗</td><td>Greggs ✓</td></tr>
+</table>
+<p>By position, one slip ruins the page. So the scorer finds the best pairing that keeps the printed order. Two rows may pair only if they share the amount or most of the words.</p>
+<p>Missing rows and invented rows both lower the score. That is what <b>F1</b> does:</p>
+<pre><code>F1 = 2 × right rows / (label rows + model rows)</code></pre>
+<p>With 10 label rows, and 9 right out of 9 given: 2 × 9 / 19 = 94.7%.</p>
+
+<h2 id="equal">4. What counts as equal</h2>
+<table>
+  <tr><th>Field</th><th>Rule</th></tr>
+  <tr><td>Amounts</td><td>Equal to the cent. A missing balance is not the same as 0.00.</td></tr>
+  <tr><td><code>clean_merchant</code></td><td>Case, spaces and punctuation are ignored: <code>MCDONALDS</code> matches <code>McDonald's</code>.</td></tr>
+  <tr><td><code>raw_narration</code>, <code>reference_id</code>, <code>account</code></td><td>Case and spaces are ignored, because a line may wrap after a hyphen.</td></tr>
+  <tr><td>Everything else</td><td>Exactly equal.</td></tr>
+</table>
+<p>The outside labels list other fair answers for some fields, and those count as right too. One outside page prints no year, so only its month and day are compared.</p>
+
+<h2 id="figures">5. What each figure means</h2>
+<table>
+  <tr><th>Figure</th><th>Question it answers</th></tr>
+  <tr><td><code>parsed</code> / <code>valid</code></td><td>Can we read the answer? Is it exactly the format we asked for?</td></tr>
+  <tr><td><code>money</code></td><td>Are the date, amounts and balance of a row all right? <b>This is the one that matters most.</b></td></tr>
+  <tr><td><code>all</code></td><td>Is every field right? The tax flag is left out, because the outside labels only derive it from the category.</td></tr>
+  <tr><td><code>page_money</code></td><td>Is every row's money right, with none missing or extra?</td></tr>
+  <tr><td><code>page_reconciles</code></td><td>Would the balance check accept this page?</td></tr>
+  <tr><td><code>passed_but_wrong</code></td><td>Of the pages the check accepts, how many have a wrong date or amount?</td></tr>
+  <tr><td><code>empty_pages_right</code></td><td>On pages with no transactions, does it stay quiet?</td></tr>
+</table>
+<div class="note warn"><strong>Why <code>passed_but_wrong</code> has its own line</strong>
+The balance check can't see dates. A page with a wrong date still adds up, so nobody is warned. In production this is the most harmful kind of mistake.</div>
+<p>The report also splits the scores by statement style, scanned pages, payment type, and whether the shop appeared in training.</p>
+
+<h2 id="sure">6. How sure is a score?</h2>
+<p>A score from a sample is only an estimate. The report gives a 95% range by re-drawing the statements at random 2,000 times.</p>
+<p>It draws whole groups: all styles made from the same seed stay together, because they show the same transactions. Counting them as separate evidence would make the range look too narrow. The outside set has only 5 statements, so it gets no range.</p>
+
+<h2 id="proof">7. Testing the marker</h2>
+<p>A faulty marker would mislead every later decision, so we tested it on answers whose score we already know:</p>
+<ul>
+  <li>The labels themselves score 100% on all 1,076 test pages and all 17 outside pages.</li>
+  <li>One wrong field lowers that field and <code>all</code>, and nothing else.</li>
+  <li>One missing row costs one row, even if it is the first.</li>
+  <li>A page with no answer counts as wrong, so skipping hard pages can't help.</li>
+  <li>Broken JSON and nonsense values don't crash it.</li>
+</ul>
+
+<h2 id="sets">8. Which pages to score on</h2>
+<table>
+  <tr><th>Set</th><th>Pages</th><th>Rows</th><th>Use</th></tr>
+  <tr><td><code>outside</code></td><td>17</td><td>99</td><td>The fairest exam, but tiny</td></tr>
+  <tr><td><code>test-small</code></td><td>60</td><td>737</td><td>For slow models or ones with a daily limit: 6 pages per style, always the same ones</td></tr>
+  <tr><td><code>test</code></td><td>1,076</td><td>13,256</td><td>The full test</td></tr>
+</table>
+<p>Compare scores only within the same set. <code>test-small</code> has a larger share of scans and empty pages than <code>test</code>.</p>
+
+<h2 id="next">9. What comes next</h2>
+<ul>
+  <li>Write the code that sends pages to a model and saves its answers.</li>
+  <li>Score the untrained Qwen3-4B on Kaggle, and a large online model for comparison.</li>
+  <li>Review the outside labels for merchant, payment mode and category. Until then, those three outside scores are provisional.</li>
+</ul>
+
+<h2 id="quiz">10. Check yourself</h2>
+<div class="quiz">
+  <details><summary>Q1. A model gives 12 rows for a page with 10. All 10 real ones are right. What is its F1?</summary>
+  <p>2 × 10 / (10 + 12) = 90.9%. The two invented rows cost it.</p></details>
+  <details><summary>Q2. Why not give the untrained model the short prompt as well?</summary>
+  <p>It would lose points for rules nobody told it. Our trained model would then look better than it really is.</p></details>
+  <details><summary>Q3. A page reconciles. Is it correct?</summary>
+  <p>Not always. Dates, shop names and categories don't affect the balance.</p></details>
+</div>
+
+<footer>
+  Files: <code>ledgerlm/prompt.py</code>, <code>eval/sets.py</code>, <code>eval/score.py</code>, <code>tests/test_score.py</code>.<br>
+  Score a model: <code>.venv/Scripts/python -m eval.score outside runs/NAME/outside.jsonl</code>
+</footer>
+
+</main>
+</body>
+</html>

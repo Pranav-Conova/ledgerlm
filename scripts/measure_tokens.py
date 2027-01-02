@@ -3,25 +3,21 @@
     python scripts/measure_tokens.py data/synthetic/v2/pairs.jsonl
 
 Counts the whole training example: system prompt + page text + JSON answer,
-wrapped in Qwen's chat format. The system prompt is a draft (the final one is
-written in Phase 3), so leave some headroom.
+wrapped in Qwen's chat format. Uses the "short" prompt, which our model trains with.
 """
 import argparse
 import json
+import sys
 from collections import defaultdict
+from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ledgerlm.prompt import SYSTEM
+
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"
-SYSTEM = (
-    "Extract every transaction from this bank statement page as JSON. "
-    "Return one object with a \"transactions\" list. Each transaction has: account, date (YYYY-MM-DD), "
-    "raw_narration, clean_merchant, payment_mode, reference_id, debit, credit, running_balance, "
-    "category, tax_deductible_flag. Keep the printed order. Use null for a reference_id or "
-    "running_balance that is not printed. Give the account number only if the page lists transactions of "
-    "more than one account, otherwise null. Do not include totals or brought/carried forward lines."
-)
 CHAT = ("<|im_start|>system\n{s}<|im_end|>\n<|im_start|>user\n{u}<|im_end|>\n"
         "<|im_start|>assistant\n{a}<|im_end|>\n")
 

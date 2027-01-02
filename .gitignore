@@ -10,6 +10,7 @@ __pycache__/
 data/raw/
 data/synthetic/
 data/final/
+runs/
 *.safetensors
 *.gguf
 outputs/

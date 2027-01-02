@@ -17,7 +17,7 @@ _WESTERN = r"\d{1,3}(?:,\d{3})+"          # 1,452,305
 _LAKH = r"\d{1,2}(?:,\d{2})*,\d{3}"        # 14,52,305  /  1,45,230
 _NUMBER = re.compile(rf"^(?:{_WESTERN}|{_LAKH}|{_PLAIN})(?:\.\d+)?$")
 
-_CURRENCY = re.compile(r"(?i)^(?:rs\.?|inr|₹|\$|usd)\s*")
+_CURRENCY = re.compile(r"(?i)^(?:rs\.?|inr|₹|\$|usd|£|gbp|€|eur)\s*")
 _EMPTY = {"", "-", "--", "—", "nil", "n/a"}
 
 

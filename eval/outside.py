@@ -170,7 +170,7 @@ def load() -> List[dict]:
         if [x["page"] for x in mine] != sorted(x["page"] for x in mine):
             raise LabelError(f"{sid}: rows are not in page order")
         owner = [i for i, a in enumerate(info["accounts"]) for _ in range(a[0])]
-        start = 0
+        start, before = 0, []        # before[i] = balance just before row i
         for n, opening, closing, total_in, total_out in info["accounts"]:
             part = rows[start:start + n]
             res = audit_rows(part, opening, closing)
@@ -179,6 +179,7 @@ def load() -> List[dict]:
             if sum(dec(r.credit) for r in part) != Decimal(total_in) or \
                sum(dec(r.debit) for r in part) != Decimal(total_out):
                 raise LabelError(f"{sid}: totals differ from the ones the statement prints")
+            before += [audit_rows(part[:i], opening).last_balance for i in range(n)]
             start += n
         with pymupdf.open("pdf", pdf_bytes(sid)) as doc:
             texts = [page_text(p) for p in doc]
@@ -192,10 +193,15 @@ def load() -> List[dict]:
                any((r.account is not None) != (len(owners) > 1) or (r.account or "") not in text for r in on_page):
                 raise LabelError(f"{sid} p{n}: account must be given, as printed, only where a page lists two")
             check_page(text, on_page, f"{sid} p{n}")
+            openings = {}                                       # as in pairs.jsonl; "" = the only account
+            for r, x, bal in zip(rows, mine, before):
+                if x["page"] == n:
+                    openings.setdefault(r.account or "", str(bal))
             pairs.append({
                 "id": f"{sid}-p{n}", "template": sid, "region": info["country"],
                 "kind": "transactions" if here else "no_transactions",
                 "page": n, "pages": len(texts), "newest_first": False, "scan": None,
+                "openings": openings,
                 # False: the page prints no year, so the date needs help from another page
                 "year_on_page": all(info.get("year_as", r.date[:4]) in text for r in on_page),
                 "input": text,
